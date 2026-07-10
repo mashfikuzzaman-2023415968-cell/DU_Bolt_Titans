@@ -3,7 +3,7 @@ import Dashboard from "@/components/Dashboard";
 import JoystickControl from "@/components/JoystickControl";
 import VoiceControl from "@/components/VoiceControl";
 import KeyboardControl from "@/components/KeyboardControl";
-
+import AgenticVoiceControl from "@/components/AgenticVoiceControl";
 export default function Home() {
   return (
     <main className="flex h-screen w-screen flex-col">
@@ -24,6 +24,7 @@ export default function Home() {
             <JoystickControl />
             <KeyboardControl />
            <VoiceControl />
+           <AgenticVoiceControl />
           </div>
         </div>
         <aside className="w-80 flex-shrink-0 border-l border-neutral-800">
