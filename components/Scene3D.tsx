@@ -6,9 +6,11 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { URDFRobot } from "urdf-loader";
 import { loadRobot, loadKeyConfig, KeyConfig } from "@/lib/urdf/loadRobot";
 import { JOINT_NAMES } from "@/lib/urdf/jointNames";
+import { HOME_ANGLES } from "@/lib/urdf/homePose";
 import { useRobotStore } from "@/lib/state/robotStore";
 import { registerRobot } from "@/lib/state/robotRegistry";
 import { getEndEffectorPosition } from "@/lib/kinematics/forwardKinematics";
+import { getJointLimits } from "@/lib/kinematics/jointLimits";
 
 const KEY_COLORS: Record<string, number> = {
   "1": 0xef4444,
@@ -91,14 +93,15 @@ export default function Scene3D() {
       robot.rotation.set(0, 0, 0);
       worldGroup.add(robot);
 
-      // Default "home" pose: bend the shoulder/elbow so the arm starts well
-      // inside its workspace instead of dead straight up. All-zero angles put
-      // the tip exactly at the 1.497m reach limit (a kinematic singularity) —
-      // any lateral jog from there immediately exceeds REACH_MAX and gets
-      // rejected by the safety gate before the arm can move at all.
-      robot.setJointValue("joint_2", -0.6);
-      robot.setJointValue("joint_3", 1.1);
-      robot.setJointValue("joint_5", -0.5);
+      // Default "home" pose (see lib/urdf/homePose.ts for why) — shared with
+      // the "resetHome" command so the two can never drift apart.
+      for (const [name, angle] of Object.entries(HOME_ANGLES)) {
+        robot.setJointValue(name, angle as number);
+      }
+
+      // Per-joint (lower, upper) bounds, read once from the URDF — powers
+      // the dashboard's joint-limit proximity bars.
+      useRobotStore.getState().setJointLimits(getJointLimits(robot));
 
       renderKeyPanel(worldGroup, keyConfig);
       registerRobot(robot, keyConfig);

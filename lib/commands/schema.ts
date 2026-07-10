@@ -50,6 +50,10 @@ export const MotionCommandSchema = z.discriminatedUnion("type", [
     key: z.enum(["1", "2", "3", "4", "5", "6"]),
     source: CommandSourceSchema,
   }),
+  z.object({
+    type: z.literal("resetHome"),
+    source: CommandSourceSchema,
+  }),
 ]);
 
 export type MotionCommand = z.infer<typeof MotionCommandSchema>;
