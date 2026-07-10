@@ -4,6 +4,7 @@ import Dashboard from './components/Dashboard';
 import JoystickPad from './components/JoystickPad';
 import VoiceControl from './components/VoiceControl';
 import PinEntryPanel from './components/PinEntryPanel';
+import RepeatabilityTest from './components/RepeatabilityTest';
 import AgentControl from './components/AgentControl';
 import Logo from './components/Logo';
 import ThemeToggle from './components/ThemeToggle';
@@ -102,7 +103,12 @@ function App() {
               {active === 'joystick' && <JoystickPad />}
               {active === 'keyboard' && <KeyboardPanel enabled={keyboardEnabled} onToggle={setKeyboardEnabled} />}
               {active === 'voice' && <VoiceControl />}
-              {active === 'autopilot' && <PinEntryPanel />}
+              {active === 'autopilot' && (
+                <>
+                  <PinEntryPanel />
+                  <RepeatabilityTest />
+                </>
+              )}
               {active === 'agent' && <AgentControl />}
             </div>
           </div>

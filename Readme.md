@@ -171,6 +171,13 @@ Every command — regardless of source — is reduced to a `MotionCommand`
 - **PIN digits are constrained to 1–6**, matching the 6-key panel — a "6-digit
   PIN" using 0–9 wouldn't be enterable on a 6-key panel, so this is an explicit
   assumption rather than a silent guess.
+- **Key panel digit labels (bonus) are printed on the box geometry itself**
+  (`src/lib/keyLabelTexture.ts` — a canvas texture assigned to one face of each
+  key's `BoxGeometry`, ported from a teammate's — raisa's — branch) rather than
+  a separate floating sprite. *Which* face ends up camera-facing depends on how
+  a scene converts the URDF's Z-up convention into Three.js's Y-up one; this
+  scene does that via `camera.up`, not a rotated parent group, so the face
+  index was re-verified against a render here rather than assumed to transfer.
 
 ## 3. Technologies used
 
@@ -230,7 +237,13 @@ npm run preview   # serve the production build locally
   `touch key N`, `home`.
 - **PIN tab:** enter a 6-digit PIN (digits 1–6) and click "Enter PIN" to watch the
   arm autonomously sequence through each key, reporting the final position error
-  (mm, and % of the ±5 mm tolerance) per touch.
+  (mm, and % of the ±5 mm tolerance) per touch. Below it, **Precision &
+  repeatability self-test** (ported from a teammate's — raisa's — branch) runs a
+  PIN sequence back-to-back N times through the identical pipeline and reports
+  success rate plus mean/max/std-dev touch error across every run — a direct,
+  repeatable answer to the problem statement's framing of the key panel as "a
+  standard test fixture... to validate precision and repeatability," not just a
+  single pass/fail demo.
 - **Agent tab (bonus):** type or speak a free-form instruction (e.g. *"nudge the
   tip toward the panel and tap key 5 twice"*). The plan is read back, then
   executed step-by-step with a live per-step checklist.
@@ -382,12 +395,21 @@ _DU_Bolt_Titans — Techathon Nationals._
 - A React `setState`-during-render warning surfaced from the joystick's
   hold-to-jog interval calling a store update inside a `setKnob` updater — fixed
   by reading jog direction from a ref instead of piggybacking on React state.
+- `armStore.executeCommand` was hardcoding `positionError: 0` on every
+  successful command instead of reporting the IK solver's actual converged
+  distance to target — every touch in the demo was showing a suspicious,
+  literal "0.00mm" instead of a real (if small) measurement. Found while
+  porting the precision & repeatability self-test from a teammate's
+  (raisa's) branch, since that feature is meaningless without genuine
+  per-touch error numbers to aggregate. Fixed by capturing each waypoint's
+  solver error during the command's motion and reporting the one that's
+  actually meaningful for the command type (the touch itself for
+  `touch_key`, not the retract-to-hover waypoint the loop happens to end
+  on).
 
 ## 13. Future scope
 
 - A PCA9685 I²C PWM driver if the channel count grows beyond what direct ESP32
   GPIO PWM comfortably covers.
-- Digit labels rendered into the 3D key-panel geometry (currently camera-facing
-  sprites).
 - Multi-turn agentic context beyond the current sliding window, with proper
   conversational memory of prior clarifications within a session.

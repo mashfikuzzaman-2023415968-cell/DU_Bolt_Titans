@@ -188,6 +188,12 @@ export const useArmStore = create<ArmStoreState>()((set, get) => ({
         return { accepted: false, reason };
       }
 
+      // One finalError per waypoint, so the reported positionError can point
+      // at the waypoint that's actually meaningful for the command — for
+      // touch_key that's the touch itself (index 1 of [hover, touch,
+      // hover]), not the retract-hover the loop happens to finish on.
+      const finalErrors: number[] = [];
+
       for (const target of targets) {
         const bounds = checkWorkspaceBounds(target);
         if (!bounds.ok) {
@@ -205,6 +211,7 @@ export const useArmStore = create<ArmStoreState>()((set, get) => ({
           get().pushLog(cmd.source, 'error', reason);
           return { accepted: false, reason, positionError: result.finalError };
         }
+        finalErrors.push(result.finalError);
 
         const solved = snapshotJointAngles(robot);
         restoreJointAngles(robot, snapshot); // rewind so the animation plays from the pre-move pose
@@ -212,8 +219,11 @@ export const useArmStore = create<ArmStoreState>()((set, get) => ({
         syncFromRobot();
       }
 
+      const reportedIndex = cmd.type === 'touch_key' ? 1 : 0;
+      const positionError = finalErrors[reportedIndex] ?? finalErrors[finalErrors.length - 1] ?? 0;
+
       get().pushLog(cmd.source, 'success', describeAcceptedCommand(cmd));
-      return { accepted: true, finalPosition: get().tipPosition, positionError: 0 };
+      return { accepted: true, finalPosition: get().tipPosition, positionError };
     } finally {
       set({ busy: false, activeSource: null });
     }

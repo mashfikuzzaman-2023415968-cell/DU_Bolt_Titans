@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { loadRobot, loadKeyPanelConfig } from '../lib/robotLoader';
 import { useArmStore } from '../store/armStore';
 import type { KeyPanelConfig } from '../lib/types';
+import { makeKeyLabelTexture } from '../lib/keyLabelTexture';
 
 const KEY_COLORS: Record<string, number> = {
   '1': 0xef4444,
@@ -14,43 +15,35 @@ const KEY_COLORS: Record<string, number> = {
   '6': 0xa855f7,
 };
 
+// Digit label printed directly on the key's own top face (ported from a
+// teammate's — raisa's — branch, rebuilt on top of this scene's own
+// coordinate setup) rather than a separate floating sprite: reads as a
+// printed keycap instead of a sticker hovering above the box.
+//
+// BoxGeometry's material groups are ordered [+x, -x, +y, -y, +z, -z]. This
+// scene never rotates a parent group to convert URDF's Z-up into
+// Three.js's Y-up (unlike a worldGroup-rotation approach) — camera.up is
+// set directly to (0,0,1) instead, so the box's local axes already equal
+// world axes with no transform in between. That makes local +z
+// (materialIndex 4) the same as world +Z, which is "up" in this scene's
+// own convention and the face the elevated camera actually looks down
+// onto — confirmed against a render, not just assumed from the geometry.
 function buildKeyPanel(scene: THREE.Scene, cfg: KeyPanelConfig) {
   const group = new THREE.Group();
   group.name = 'key-panel';
   for (const [key, pos] of Object.entries(cfg.keys)) {
     const geom = new THREE.BoxGeometry(0.026, 0.026, 0.012);
-    const mat = new THREE.MeshStandardMaterial({ color: KEY_COLORS[key] ?? 0x999999 });
-    const mesh = new THREE.Mesh(geom, mat);
+    const color = KEY_COLORS[key] ?? 0x999999;
+    const plain = new THREE.MeshStandardMaterial({ color });
+    const labeled = new THREE.MeshStandardMaterial({ map: makeKeyLabelTexture(key, color) });
+    const materials = [plain, plain, plain, plain, labeled, plain]; // +x -x +y -y +z(top) -z
+
+    const mesh = new THREE.Mesh(geom, materials);
     mesh.position.set(pos.x, pos.y, pos.z);
     mesh.name = `key-${key}`;
     group.add(mesh);
-
-    const label = makeLabelSprite(key);
-    label.position.set(pos.x, pos.y, pos.z + 0.03);
-    group.add(label);
   }
   scene.add(group);
-}
-
-function makeLabelSprite(text: string): THREE.Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = 'rgba(15,17,21,0.85)';
-  ctx.beginPath();
-  ctx.arc(32, 32, 28, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#f5f5f5';
-  ctx.font = 'bold 34px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 32, 34);
-  const tex = new THREE.CanvasTexture(canvas);
-  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.03, 0.03, 0.03);
-  return sprite;
 }
 
 export default function Scene3D() {
