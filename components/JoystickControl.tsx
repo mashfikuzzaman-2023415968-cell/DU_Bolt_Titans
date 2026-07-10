@@ -5,8 +5,13 @@ import { dispatchCommand } from "@/lib/commands/commandBus";
 import { onRobotReady } from "@/lib/state/robotRegistry";
 
 // Meters of jog per tick, scaled by how far the knob is dragged from center.
-const STEP = 0.01;
-const TICK_MS = 120;
+// Tick cadence is tuned to match animate.ts's minimum move duration (80ms) —
+// ticking any slower than the animation leaves a stationary gap between
+// moves that reads as stutter; ticking at (near) the same cadence keeps the
+// arm continuously in motion while a jog is held, which is most of what
+// made a teammate's (Sara's) build feel smoother than an earlier pass here.
+const STEP = 0.015;
+const TICK_MS = 90;
 
 function clamp(v: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, v));
@@ -40,7 +45,7 @@ export default function JoystickControl() {
       const { x, y } = knobRef.current;
       if (x === 0 && y === 0) return;
       // Screen "up" (negative y) should jog +Y in the arm's base frame.
-      dispatchCommand({
+      void dispatchCommand({
         type: "jog",
         delta: { x: x * STEP, y: -y * STEP },
         source: "joystick",
@@ -87,42 +92,42 @@ export default function JoystickControl() {
   }
 
   function jogZ(dir: 1 | -1) {
-    dispatchCommand({ type: "jog", delta: { z: dir * STEP }, source: "joystick" });
+    void dispatchCommand({ type: "jog", delta: { z: dir * STEP }, source: "joystick" });
   }
 
   return (
-    <div className="flex flex-col items-center gap-3 p-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">Joystick (X/Y)</div>
+    <div className="flex flex-col items-center gap-4 p-5">
+      <div className="text-xs font-medium uppercase tracking-wide text-muted">Jog X / Y</div>
       <div
         ref={padRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        className="relative h-32 w-32 touch-none rounded-full border border-neutral-700 bg-neutral-900"
+        className="relative h-32 w-32 touch-none rounded-full border border-hairline bg-surface2 shadow-inner"
       >
         <div
-          className="absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-500"
+          className="absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent2 shadow-md transition-transform"
           style={{ left: `${50 + knob.x * 40}%`, top: `${50 + knob.y * 40}%` }}
         />
       </div>
       <div className="flex gap-2">
         <button
-          className="rounded bg-neutral-800 px-3 py-1 text-xs hover:bg-neutral-700 disabled:opacity-40"
+          className="rounded-md border border-hairline bg-surface2 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hairline/40 disabled:opacity-40"
           disabled={!ready}
           onClick={() => jogZ(1)}
         >
           Z+
         </button>
         <button
-          className="rounded bg-neutral-800 px-3 py-1 text-xs hover:bg-neutral-700 disabled:opacity-40"
+          className="rounded-md border border-hairline bg-surface2 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hairline/40 disabled:opacity-40"
           disabled={!ready}
           onClick={() => jogZ(-1)}
         >
           Z−
         </button>
       </div>
-      {!ready && <div className="text-xs text-neutral-600">waiting for robot to load…</div>}
+      {!ready && <div className="text-xs text-muted">waiting for robot to load…</div>}
     </div>
   );
 }

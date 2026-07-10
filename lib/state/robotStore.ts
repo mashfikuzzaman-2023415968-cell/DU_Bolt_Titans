@@ -36,12 +36,15 @@ interface RobotState {
   endEffectorPosition: Vec3;
   /** Which input mode last drove the arm — for the dashboard/UI to highlight. */
   mode: CommandSource;
+  /** True while a command's eased joint animation is actively playing. */
+  busy: boolean;
   log: LogEntry[];
 
   setJointAngles: (angles: Partial<Record<JointName, number>>) => void;
   setJointLimits: (limits: Record<JointName, JointLimit>) => void;
   setEndEffectorPosition: (pos: Vec3) => void;
   setMode: (mode: CommandSource) => void;
+  setBusy: (busy: boolean) => void;
   appendLog: (entry: Omit<LogEntry, "timestamp">) => void;
   clearLog: () => void;
 }
@@ -56,6 +59,7 @@ export const useRobotStore = create<RobotState>((set) => ({
   jointLimits: null,
   endEffectorPosition: { x: 0, y: 0, z: 0 },
   mode: "dashboard",
+  busy: false,
   log: [],
 
   setJointAngles: (angles) =>
@@ -66,6 +70,8 @@ export const useRobotStore = create<RobotState>((set) => ({
   setEndEffectorPosition: (pos) => set({ endEffectorPosition: pos }),
 
   setMode: (mode) => set({ mode }),
+
+  setBusy: (busy) => set({ busy }),
 
   appendLog: (entry) =>
     set((state) => ({

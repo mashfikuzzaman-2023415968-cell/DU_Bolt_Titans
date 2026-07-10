@@ -1,21 +1,38 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { ComponentType, useMemo, useState } from "react";
 import { useRobotStore, CommandSource, JointLimit } from "@/lib/state/robotStore";
 import { JOINT_NAMES, JointName } from "@/lib/urdf/jointNames";
 import { dispatchCommand } from "@/lib/commands/commandBus";
 import { REACH_MAX, distanceFromBase } from "@/lib/kinematics/reach";
+import { IK_TOLERANCE_MM } from "@/lib/kinematics/inverseKinematics";
+import {
+  MonitorIcon,
+  JoystickIcon,
+  KeyboardIcon,
+  MicIcon,
+  KeypadIcon,
+  BotIcon,
+  BrainIcon,
+  RotateIcon,
+  TrashIcon,
+} from "@/components/icons";
 
 const toDeg = (rad: number) => (rad * 180) / Math.PI;
 
-const SOURCE_ICON: Record<CommandSource, string> = {
-  dashboard: "🖥️",
-  joystick: "🕹️",
-  keyboard: "⌨️",
-  voice: "🎤",
-  autopilot: "🤖",
-  agent: "🧠",
+const SOURCE_ICON: Record<CommandSource, ComponentType<{ className?: string }>> = {
+  dashboard: MonitorIcon,
+  joystick: JoystickIcon,
+  keyboard: KeyboardIcon,
+  voice: MicIcon,
+  autopilot: KeypadIcon,
+  agent: BrainIcon,
 };
+
+function SourceIcon({ source, className = "h-3.5 w-3.5" }: { source: CommandSource; className?: string }) {
+  const Icon = SOURCE_ICON[source];
+  return <Icon className={className} />;
+}
 
 /**
  * Dashboard doubles as the 5th "manual" input trigger (moveTo by direct
@@ -30,7 +47,7 @@ function GoToForm() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    dispatchCommand({
+    void dispatchCommand({
       type: "moveTo",
       target: { x: parseFloat(x), y: parseFloat(y), z: parseFloat(z) },
       source: "dashboard",
@@ -47,10 +64,10 @@ function GoToForm() {
     <form onSubmit={handleSubmit} className="flex flex-col gap-2">
       <div className="grid grid-cols-3 gap-2">
         {fields.map(({ label, value, setter }) => (
-          <label key={label} className="flex flex-col gap-1 text-xs text-neutral-500">
+          <label key={label} className="flex flex-col gap-1 text-xs text-muted">
             {label}
             <input
-              className="rounded bg-neutral-900 px-2 py-1 font-mono text-neutral-200 outline-none ring-1 ring-neutral-800 focus:ring-blue-600"
+              className="rounded bg-surface2 px-2 py-1 font-mono text-ink outline-none ring-1 ring-hairline focus:ring-accent2"
               value={value}
               onChange={(e) => setter(e.target.value)}
             />
@@ -59,7 +76,7 @@ function GoToForm() {
       </div>
       <button
         type="submit"
-        className="rounded bg-blue-900 px-2 py-1 text-xs text-blue-200 hover:bg-blue-800"
+        className="rounded-lg bg-accent2/15 px-2 py-1 text-xs font-medium text-accent2 transition-colors hover:bg-accent2/25"
       >
         Go To (moveTo)
       </button>
@@ -74,12 +91,12 @@ function GoToForm() {
  * project) visible *before* a command got rejected, instead of only after.
  */
 function jointProximity(angle: number, limit: JointLimit | undefined) {
-  if (!limit) return { pct: 50, edgePct: 100, color: "bg-neutral-700" };
+  if (!limit) return { pct: 50, edgePct: 100, color: "bg-hairline" };
   const range = limit.upper - limit.lower;
   const pct = range > 0 ? ((angle - limit.lower) / range) * 100 : 50;
   const clamped = Math.min(100, Math.max(0, pct));
   const edgePct = Math.min(clamped, 100 - clamped); // distance to nearest edge, in %
-  const color = edgePct < 3 ? "bg-red-500" : edgePct < 10 ? "bg-amber-500" : "bg-emerald-500";
+  const color = edgePct < 3 ? "bg-danger" : edgePct < 10 ? "bg-accent" : "bg-success";
   return { pct: clamped, edgePct, color };
 }
 
@@ -89,12 +106,12 @@ function JointRow({ name, angleRad, limit }: { name: JointName; angleRad: number
   return (
     <div className="py-1">
       <div className="flex items-center justify-between">
-        <span className="font-mono text-neutral-400">{name}</span>
-        <span className={`font-mono tabular-nums ${nearLimit ? "text-amber-400" : ""}`}>
+        <span className="font-mono text-muted">{name}</span>
+        <span className={`font-mono tabular-nums ${nearLimit ? "text-accent" : "text-ink"}`}>
           {toDeg(angleRad).toFixed(1)}°{nearLimit && " ⚠"}
         </span>
       </div>
-      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-neutral-800">
+      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface2">
         <div
           className={`h-full ${color} transition-[width] duration-150`}
           style={{ width: `${pct}%` }}
@@ -116,6 +133,7 @@ export default function Dashboard() {
   const jointLimits = useRobotStore((s) => s.jointLimits);
   const ee = useRobotStore((s) => s.endEffectorPosition);
   const mode = useRobotStore((s) => s.mode);
+  const busy = useRobotStore((s) => s.busy);
   const log = useRobotStore((s) => s.log);
   const clearLog = useRobotStore((s) => s.clearLog);
 
@@ -123,7 +141,7 @@ export default function Dashboard() {
     const d = distanceFromBase(ee);
     return Math.min(100, (d / REACH_MAX) * 100);
   }, [ee]);
-  const reachColor = reachPct > 95 ? "bg-red-500" : reachPct > 85 ? "bg-amber-500" : "bg-blue-500";
+  const reachColor = reachPct > 95 ? "bg-danger" : reachPct > 85 ? "bg-accent" : "bg-accent2";
 
   const stats = useMemo(() => {
     const ok = log.filter((l) => l.result === "ok").length;
@@ -133,12 +151,28 @@ export default function Dashboard() {
   }, [log]);
 
   return (
-    <div className="flex h-full w-full flex-col gap-4 overflow-y-auto p-4 text-sm">
+    <div className="flex h-full w-full flex-col gap-5 overflow-y-auto p-4 text-sm">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Status</h2>
+        <div
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
+            busy
+              ? "border-accent/30 bg-accent/15 text-accent"
+              : "border-success/30 bg-success/15 text-success"
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${busy ? "bg-accent animate-pulse" : "bg-success"}`}
+          />
+          {busy ? `moving — ${mode}` : "idle"}
+        </div>
+      </div>
+
       <div>
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
           Joint Angles
         </h2>
-        <div className="flex flex-col divide-y divide-neutral-800">
+        <div className="flex flex-col divide-y divide-hairline">
           {JOINT_NAMES.map((name) => (
             <JointRow
               key={name}
@@ -151,106 +185,110 @@ export default function Dashboard() {
       </div>
 
       <div>
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
           End-Effector (stylus_tip, base_link frame)
         </h2>
         <div className="grid grid-cols-3 gap-2 font-mono">
-          <div className="rounded bg-neutral-900 p-2 text-center">
-            <div className="text-neutral-500">x</div>
-            <div>{ee.x.toFixed(4)}</div>
+          <div className="rounded-lg border border-hairline bg-surface2 p-2 text-center">
+            <div className="text-muted">x</div>
+            <div className="text-ink">{ee.x.toFixed(4)}</div>
           </div>
-          <div className="rounded bg-neutral-900 p-2 text-center">
-            <div className="text-neutral-500">y</div>
-            <div>{ee.y.toFixed(4)}</div>
+          <div className="rounded-lg border border-hairline bg-surface2 p-2 text-center">
+            <div className="text-muted">y</div>
+            <div className="text-ink">{ee.y.toFixed(4)}</div>
           </div>
-          <div className="rounded bg-neutral-900 p-2 text-center">
-            <div className="text-neutral-500">z</div>
-            <div>{ee.z.toFixed(4)}</div>
+          <div className="rounded-lg border border-hairline bg-surface2 p-2 text-center">
+            <div className="text-muted">z</div>
+            <div className="text-ink">{ee.z.toFixed(4)}</div>
           </div>
         </div>
         <div className="mt-2">
-          <div className="flex items-center justify-between font-mono text-xs text-neutral-500">
+          <div className="flex items-center justify-between font-mono text-xs text-muted">
             <span>reach used</span>
             <span>{reachPct.toFixed(0)}% of {REACH_MAX}m</span>
           </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-neutral-800">
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface2">
             <div className={`h-full ${reachColor} transition-[width] duration-150`} style={{ width: `${reachPct}%` }} />
           </div>
         </div>
       </div>
 
       <div>
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
           Manual Target Entry
         </h2>
         <GoToForm />
       </div>
 
       <div>
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
           Quick Actions
         </h2>
         <div className="flex gap-2">
           <button
-            onClick={() => dispatchCommand({ type: "resetHome", source: "dashboard" })}
-            className="rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-700"
+            onClick={() => void dispatchCommand({ type: "resetHome", source: "dashboard" })}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface2 px-2 py-1 text-xs text-ink transition-colors hover:bg-hairline/40"
             title="Recover from a joint-limit stall or any stuck pose"
           >
-            ⟲ Reset to Home
+            <RotateIcon /> Reset to Home
           </button>
           <button
             onClick={clearLog}
-            className="rounded bg-neutral-800 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-700"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface2 px-2 py-1 text-xs text-ink transition-colors hover:bg-hairline/40"
           >
-            Clear Log
+            <TrashIcon /> Clear Log
           </button>
         </div>
       </div>
 
       <div>
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
           Active Input Mode
         </h2>
-        <div className="inline-flex items-center gap-1 rounded bg-blue-950 px-2 py-1 font-mono text-blue-300">
-          <span>{SOURCE_ICON[mode]}</span>
+        <div className="inline-flex items-center gap-1.5 rounded-lg bg-accent2/15 px-2 py-1 font-mono text-accent2">
+          <SourceIcon source={mode} />
           {mode}
         </div>
       </div>
 
       <div>
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
-          Command Stats
-        </h2>
+        <div className="mb-2 flex items-baseline justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Command Stats
+          </h2>
+          <span className="font-mono text-[10px] text-muted">solver tolerance {IK_TOLERANCE_MM.toFixed(2)}mm</span>
+        </div>
         <div className="grid grid-cols-3 gap-2 font-mono text-xs">
-          <div className="rounded bg-neutral-900 p-2 text-center">
-            <div className="text-neutral-500">ok</div>
-            <div className="text-emerald-400">{stats.ok}</div>
+          <div className="rounded-lg border border-hairline bg-surface2 p-2 text-center">
+            <div className="text-muted">ok</div>
+            <div className="text-success">{stats.ok}</div>
           </div>
-          <div className="rounded bg-neutral-900 p-2 text-center">
-            <div className="text-neutral-500">rejected</div>
-            <div className="text-red-400">{stats.rejected}</div>
+          <div className="rounded-lg border border-hairline bg-surface2 p-2 text-center">
+            <div className="text-muted">rejected</div>
+            <div className="text-danger">{stats.rejected}</div>
           </div>
-          <div className="rounded bg-neutral-900 p-2 text-center">
-            <div className="text-neutral-500">success rate</div>
-            <div>{stats.successRate === null ? "—" : `${stats.successRate.toFixed(0)}%`}</div>
+          <div className="rounded-lg border border-hairline bg-surface2 p-2 text-center">
+            <div className="text-muted">success rate</div>
+            <div className="text-ink">{stats.successRate === null ? "—" : `${stats.successRate.toFixed(0)}%`}</div>
           </div>
         </div>
       </div>
 
       <div className="flex-1">
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
           Action Log
         </h2>
         <div className="flex flex-col-reverse gap-1 font-mono text-xs">
           {log.length === 0 && (
-            <div className="text-neutral-600">No commands yet.</div>
+            <div className="text-muted">No commands yet.</div>
           )}
           {log.map((entry, i) => (
             <div
               key={i}
-              className={entry.result === "ok" ? "text-neutral-300" : "text-red-400"}
+              className={`flex items-start gap-1.5 ${entry.result === "ok" ? "text-ink" : "text-danger"}`}
             >
-              {SOURCE_ICON[entry.source]} [{entry.source}] {entry.message}
+              <SourceIcon source={entry.source} className="mt-0.5 h-3 w-3 flex-shrink-0" />
+              <span>[{entry.source}] {entry.message}</span>
             </div>
           ))}
         </div>

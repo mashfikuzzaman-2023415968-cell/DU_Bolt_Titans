@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { dispatchCommand } from "@/lib/commands/commandBus";
 import { onRobotReady } from "@/lib/state/robotRegistry";
 
-const STEP = 0.01; // meters per keypress — same magnitude as one joystick tick
+const STEP = 0.015; // meters per keypress — same magnitude as one joystick tick
 
 const KEY_MAP: Record<string, { x?: number; y?: number; z?: number }> = {
   w: { y: STEP },
@@ -40,7 +40,7 @@ export default function KeyboardControl() {
       if (!delta) return;
 
       e.preventDefault();
-      dispatchCommand({ type: "jog", delta, source: "keyboard" });
+      void dispatchCommand({ type: "jog", delta, source: "keyboard" });
     }
 
     window.addEventListener("keydown", onKeyDown);
@@ -48,22 +48,23 @@ export default function KeyboardControl() {
   }, [enabled]);
 
   return (
-    <div className="flex flex-col gap-2 p-4 text-xs text-neutral-400">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">Keyboard</div>
-      <div className="font-mono leading-relaxed">
-        W/S or ↑/↓ — jog Y<br />
-        A/D or ←/→ — jog X<br />
-        Q/E — jog Z
+    <div className="flex flex-col gap-3 p-5">
+      <div className="text-xs font-medium uppercase tracking-wide text-muted">Keyboard jog</div>
+      <div className="flex flex-col gap-1.5 rounded-md border border-hairline bg-surface2 p-3 font-mono text-xs text-ink">
+        <div className="flex justify-between"><span className="text-muted">W/S or ↑/↓</span><span>jog Y</span></div>
+        <div className="flex justify-between"><span className="text-muted">A/D or ←/→</span><span>jog X</span></div>
+        <div className="flex justify-between"><span className="text-muted">Q/E</span><span>jog Z</span></div>
       </div>
-      <label className="flex items-center gap-2">
+      <label className="flex items-center gap-2 text-xs text-muted">
         <input
           type="checkbox"
           checked={enabled}
           onChange={(e) => setEnabled(e.target.checked)}
+          className="accent-accent2"
         />
         capture keyboard
       </label>
-      {!ready && <div className="text-neutral-600">waiting for robot to load…</div>}
+      {!ready && <div className="text-xs text-muted">waiting for robot to load…</div>}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { dispatchCommand } from "@/lib/commands/commandBus";
 import { parseVoiceCommand } from "@/lib/commands/voiceGrammar";
 import { useSpeechRecognition } from "@/lib/commands/useSpeechRecognition";
+import { MicIcon } from "@/components/icons";
 
 interface HeardEntry {
   transcript: string;
@@ -23,7 +24,7 @@ const HELP_EXAMPLES = [
 export default function VoiceControl() {
   const [history, setHistory] = useState<HeardEntry[]>([]);
 
-  const handleFinalTranscript = useCallback((raw: string) => {
+  const handleFinalTranscript = useCallback(async (raw: string) => {
     const { command, understood, error } = parseVoiceCommand(raw);
 
     if (!command) {
@@ -31,7 +32,7 @@ export default function VoiceControl() {
       return;
     }
 
-    const result = dispatchCommand({ ...command, source: "voice" });
+    const result = await dispatchCommand({ ...command, source: "voice" });
     setHistory((h) => [{ transcript: raw, understood, ok: result.ok, reason: result.reason }, ...h].slice(0, 8));
   }, []);
 
@@ -53,32 +54,38 @@ export default function VoiceControl() {
 
   if (!supported) {
     return (
-      <div className="p-4 text-sm text-neutral-400">
+      <div className="p-5 text-sm text-muted">
         Voice control isn&apos;t supported in this browser — use Chrome or Edge.
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3 p-4" style={{ minWidth: 260 }}>
-      <div className="text-xs uppercase tracking-wide text-neutral-400">Voice</div>
+    <div className="flex flex-col gap-3 p-5">
+      <div className="text-xs font-medium uppercase tracking-wide text-muted">Voice</div>
 
-      <div className="flex items-center gap-3">
-        <button
-          onClick={toggle}
-          className={`rounded-md px-3 py-1.5 text-xs font-medium text-white transition-colors ${
-            listening ? "bg-red-600 hover:bg-red-500" : "bg-blue-600 hover:bg-blue-500"
-          }`}
-        >
-          {listening ? "● Listening — click to stop" : "🎤 Start voice control"}
-        </button>
-      </div>
+      <button
+        onClick={toggle}
+        className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-white transition-colors ${
+          listening ? "bg-danger hover:opacity-90" : "bg-accent2 hover:opacity-90"
+        }`}
+      >
+        {listening ? (
+          <>
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> Listening — click to stop
+          </>
+        ) : (
+          <>
+            <MicIcon className="h-3.5 w-3.5" /> Start voice control
+          </>
+        )}
+      </button>
       {interimTranscript && (
-        <span className="text-xs italic text-neutral-500">&quot;{interimTranscript}&quot;</span>
+        <span className="text-xs italic text-muted">&quot;{interimTranscript}&quot;</span>
       )}
 
-      <details className="text-xs text-neutral-500">
-        <summary className="cursor-pointer">Supported phrases</summary>
+      <details className="text-xs text-muted">
+        <summary className="cursor-pointer select-none">Supported phrases</summary>
         <ul className="mt-1 list-inside list-disc space-y-0.5">
           {HELP_EXAMPLES.map((ex) => (
             <li key={ex}>{ex}</li>
@@ -86,11 +93,11 @@ export default function VoiceControl() {
         </ul>
       </details>
 
-      <div className="flex flex-col gap-1 font-mono text-xs">
+      <div className="flex flex-col gap-1.5 font-mono text-xs">
         {history.map((h, i) => (
-          <div key={i}>
-            <span className="text-neutral-500">heard: &quot;{h.transcript}&quot;</span>{" — "}
-            <span className={h.ok ? "text-green-400" : "text-red-400"}>
+          <div key={i} className="border-b border-hairline pb-1.5">
+            <span className="text-muted">heard: &quot;{h.transcript}&quot;</span>{" — "}
+            <span className={h.ok ? "text-success" : "text-danger"}>
               {h.ok ? `✓ ${h.understood}` : `✗ ${h.reason ?? "not understood"}`}
             </span>
           </div>

@@ -26,6 +26,9 @@ const EPSILON = 1e-4; // finite-difference joint perturbation, radians
 const TOLERANCE = 0.0005; // 0.5mm — tighter than the ±5mm touch spec, so a
 // converged solve always comfortably satisfies the touch tolerance too.
 
+/** Same tolerance, in mm, exported for UI display (log lines, dashboard). */
+export const IK_TOLERANCE_MM = TOLERANCE * 1000;
+
 export interface IKResult {
   angles: number[]; // radians, in IK_JOINTS order
   converged: boolean;

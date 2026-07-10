@@ -8,7 +8,10 @@ import {
   approachTarget,
   touchDistance,
   isWithinTouchTolerance,
+  TOUCH_TOLERANCE_M,
 } from "@/lib/autopilot/pinAutopilot";
+
+const TOUCH_TOLERANCE_MM = TOUCH_TOLERANCE_M * 1000;
 
 interface StepResult {
   key: string;
@@ -69,7 +72,7 @@ export default function PinAutopilot() {
       const keyPos = keyConfig.keys[digit];
       const approach = approachTarget(keyPos);
 
-      const approachResult = dispatchCommand({
+      const approachResult = await dispatchCommand({
         type: "moveTo",
         target: approach,
         source: "autopilot",
@@ -83,7 +86,7 @@ export default function PinAutopilot() {
       await sleep(STEP_DELAY_MS);
       if (abortRef.current) break;
 
-      const touchResult = dispatchCommand({
+      const touchResult = await dispatchCommand({
         type: "touchKey",
         key: digit as "1" | "2" | "3" | "4" | "5" | "6",
         source: "autopilot",
@@ -105,14 +108,14 @@ export default function PinAutopilot() {
           ok: withinTolerance,
           distanceMm,
           message: withinTolerance
-            ? `touched — ${distanceMm.toFixed(2)}mm from target`
-            : `outside +/-5mm tolerance (${distanceMm.toFixed(2)}mm) — treated as a miss`,
+            ? `touched — ${distanceMm.toFixed(2)}mm error (tolerance ±${TOUCH_TOLERANCE_MM.toFixed(0)}mm, ${((distanceMm / TOUCH_TOLERANCE_MM) * 100).toFixed(0)}% used)`
+            : `outside ±${TOUCH_TOLERANCE_MM.toFixed(0)}mm tolerance (${distanceMm.toFixed(2)}mm) — treated as a miss`,
         },
       ]);
 
       if (!withinTolerance) {
         setError(
-          `PIN entry aborted at key ${digit} — touch landed ${distanceMm.toFixed(2)}mm from target, outside the +/-5mm tolerance`,
+          `PIN entry aborted at key ${digit} — touch landed ${distanceMm.toFixed(2)}mm from target, outside the ±${TOUCH_TOLERANCE_MM.toFixed(0)}mm tolerance`,
         );
         break;
       }
@@ -121,7 +124,7 @@ export default function PinAutopilot() {
       if (abortRef.current) break;
 
       // retract to the approach height before moving to the next key
-      dispatchCommand({ type: "moveTo", target: approach, source: "autopilot" });
+      await dispatchCommand({ type: "moveTo", target: approach, source: "autopilot" });
       await sleep(STEP_DELAY_MS);
     }
 
@@ -136,13 +139,13 @@ export default function PinAutopilot() {
   const complete = steps.length === 6 && steps.every((s) => s.ok);
 
   return (
-    <div className="flex w-80 flex-col gap-2 p-4 text-xs text-neutral-400">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
+    <div className="flex flex-col gap-3 p-5 text-xs text-muted">
+      <div className="text-xs font-medium uppercase tracking-wide text-muted">
         Phase 4 — PIN Autopilot
       </div>
       <div className="flex gap-2">
         <input
-          className="flex-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 font-mono text-neutral-200"
+          className="flex-1 rounded-lg bg-surface2 px-2 py-1 font-mono text-ink outline-none ring-1 ring-hairline focus:ring-accent2"
           value={pin}
           maxLength={6}
           placeholder="6-digit PIN (keys 1-6)"
@@ -151,14 +154,14 @@ export default function PinAutopilot() {
         />
         {running ? (
           <button
-            className="rounded bg-neutral-800 px-3 py-1 text-neutral-200 hover:bg-neutral-700"
+            className="rounded-lg border border-hairline bg-surface2 px-3 py-1 text-ink transition-colors hover:bg-hairline/40"
             onClick={stop}
           >
             Stop
           </button>
         ) : (
           <button
-            className="rounded bg-blue-700 px-3 py-1 text-neutral-100 hover:bg-blue-600 disabled:opacity-40"
+            className="rounded-lg bg-accent2 px-3 py-1 text-white transition-colors hover:opacity-90 disabled:opacity-40"
             disabled={!ready || pin.length !== 6}
             onClick={runPin}
           >
@@ -166,18 +169,18 @@ export default function PinAutopilot() {
           </button>
         )}
       </div>
-      {error && <div className="text-red-400">{error}</div>}
+      {error && <div className="text-danger">{error}</div>}
       {steps.length > 0 && (
         <ul className="flex flex-col gap-1 font-mono">
           {steps.map((s, i) => (
-            <li key={i} className={s.ok ? "text-emerald-400" : "text-red-400"}>
+            <li key={i} className={s.ok ? "text-success" : "text-danger"}>
               {s.ok ? "✓" : "✗"} key {s.key}: {s.message}
             </li>
           ))}
         </ul>
       )}
-      {complete && <div className="text-emerald-400">PIN entered successfully.</div>}
-      {!ready && <div className="text-neutral-600">waiting for robot to load…</div>}
+      {complete && <div className="text-success">PIN entered successfully.</div>}
+      {!ready && <div className="text-muted">waiting for robot to load…</div>}
     </div>
   );
 }
