@@ -1,0 +1,63 @@
+import { create } from "zustand";
+import { JOINT_NAMES, JointName } from "@/lib/urdf/jointNames";
+
+export type CommandSource =
+  | "dashboard"
+  | "joystick"
+  | "keyboard"
+  | "voice"
+  | "autopilot"
+  | "agent";
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface LogEntry {
+  timestamp: number;
+  source: CommandSource;
+  message: string;
+  result: "ok" | "rejected";
+}
+
+interface RobotState {
+  /** Joint angles in radians, keyed by URDF joint name (7 joints, see jointNames.ts). */
+  jointAngles: Record<JointName, number>;
+  /** End-effector (stylus_tip frame) position in meters, base_link frame. */
+  endEffectorPosition: Vec3;
+  /** Which input mode last drove the arm — for the dashboard/UI to highlight. */
+  mode: CommandSource;
+  log: LogEntry[];
+
+  setJointAngles: (angles: Partial<Record<JointName, number>>) => void;
+  setEndEffectorPosition: (pos: Vec3) => void;
+  setMode: (mode: CommandSource) => void;
+  appendLog: (entry: Omit<LogEntry, "timestamp">) => void;
+}
+
+const initialJointAngles = JOINT_NAMES.reduce(
+  (acc, name) => ({ ...acc, [name]: 0 }),
+  {} as Record<JointName, number>,
+);
+
+export const useRobotStore = create<RobotState>((set) => ({
+  jointAngles: initialJointAngles,
+  endEffectorPosition: { x: 0, y: 0, z: 0 },
+  mode: "dashboard",
+  log: [],
+
+  setJointAngles: (angles) =>
+    set((state) => ({ jointAngles: { ...state.jointAngles, ...angles } })),
+
+  setEndEffectorPosition: (pos) => set({ endEffectorPosition: pos }),
+
+  setMode: (mode) => set({ mode }),
+
+  appendLog: (entry) =>
+    set((state) => ({
+      // keep the log bounded so it doesn't grow unbounded during a long demo
+      log: [...state.log.slice(-49), { ...entry, timestamp: Date.now() }],
+    })),
+}));
