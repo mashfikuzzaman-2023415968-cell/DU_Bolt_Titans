@@ -6,6 +6,8 @@ import { getEndEffectorPosition, setJointAngles, getJointAngles } from "@/lib/ki
 import { clampToJointLimit } from "@/lib/kinematics/jointLimits";
 import { getRobotContext } from "@/lib/state/robotRegistry";
 import { useRobotStore } from "@/lib/state/robotStore";
+import { JOINT_NAMES } from "@/lib/urdf/jointNames";
+import { HOME_ANGLES } from "@/lib/urdf/homePose";
 
 export interface DispatchResult {
   ok: boolean;
@@ -43,6 +45,17 @@ export function dispatchCommand(raw: unknown): DispatchResult {
     const reason = "robot not loaded yet — command ignored";
     appendLog({ source: command.source, message: reason, result: "rejected" });
     return { ok: false, reason };
+  }
+
+  // --- resetHome: known-safe direct joint write, bypasses IK entirely ---
+  // Recovery action for when the arm gets stuck against a joint limit
+  // (e.g. mid-solve stalls) — always available, regardless of input source.
+  if (command.type === "resetHome") {
+    for (const name of JOINT_NAMES) {
+      robot.setJointValue(name, HOME_ANGLES[name] ?? 0);
+    }
+    appendLog({ source: command.source, message: "reset to home pose", result: "ok" });
+    return { ok: true };
   }
 
   // --- rotateJoint bypasses positional IK entirely: single-joint write ---
