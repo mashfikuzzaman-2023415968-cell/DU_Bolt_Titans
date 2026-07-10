@@ -4,6 +4,7 @@ import JoystickControl from "@/components/JoystickControl";
 import VoiceControl from "@/components/VoiceControl";
 import KeyboardControl from "@/components/KeyboardControl";
 import AgenticVoiceControl from "@/components/AgenticVoiceControl";
+import RepeatabilityTest from "@/components/RepeatabilityTest";
 export default function Home() {
   return (
     <main className="flex h-screen w-screen flex-col">
@@ -25,6 +26,7 @@ export default function Home() {
             <KeyboardControl />
            <VoiceControl />
            <AgenticVoiceControl />
+           <RepeatabilityTest />
           </div>
         </div>
         <aside className="w-80 flex-shrink-0 border-l border-neutral-800">

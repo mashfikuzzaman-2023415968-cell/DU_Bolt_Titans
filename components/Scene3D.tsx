@@ -9,6 +9,7 @@ import { JOINT_NAMES } from "@/lib/urdf/jointNames";
 import { useRobotStore } from "@/lib/state/robotStore";
 import { registerRobot } from "@/lib/state/robotRegistry";
 import { getEndEffectorPosition } from "@/lib/kinematics/forwardKinematics";
+import { makeKeyLabelTexture } from "@/lib/urdf/keyLabelTexture";
 
 const KEY_COLORS: Record<string, number> = {
   "1": 0xef4444,
@@ -110,10 +111,29 @@ export default function Scene3D() {
       const boxSize = 0.03;
       Object.entries(config.keys).forEach(([id, pos]) => {
         const geometry = new THREE.BoxGeometry(boxSize, boxSize, 0.01);
-        const material = new THREE.MeshStandardMaterial({
-          color: KEY_COLORS[id] ?? 0xffffff,
+        const color = KEY_COLORS[id] ?? 0xffffff;
+        const plainMaterial = new THREE.MeshStandardMaterial({ color });
+
+        // BoxGeometry material groups are ordered [+x, -x, +y, -y, +z, -z].
+        // Verified against this exact worldGroup rotation (rotation.x =
+        // -Math.PI/2): local +z (materialIndex 4) is the face whose world
+        // normal ends up at (0,1,0) — i.e. the top face a judge actually
+        // sees. See keyLabelTexture.ts for the one-line fix if that ever
+        // changes (different camera setup, different rotation, etc.).
+        const labelMaterial = new THREE.MeshStandardMaterial({
+          map: makeKeyLabelTexture(id, color),
+          color: 0xffffff,
         });
-        const mesh = new THREE.Mesh(geometry, material);
+        const materials = [
+          plainMaterial, // +x
+          plainMaterial, // -x
+          plainMaterial, // +y
+          plainMaterial, // -y
+          labelMaterial, // +z  <- becomes world +Y (top, camera-facing)
+          plainMaterial, // -z
+        ];
+
+        const mesh = new THREE.Mesh(geometry, materials);
         mesh.position.set(pos.x, pos.y, pos.z);
         mesh.name = `key-${id}`;
         parent.add(mesh);
