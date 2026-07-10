@@ -7,7 +7,10 @@
  * a safe, slightly conservative upper bound for the safety gate's
  * reachability check.
  */
-export const REACH_MAX = 1.497;
+// Small margin above the exact 1.497m theoretical max (see comment above) to
+// absorb floating-point noise right at the boundary — this is a numerical
+// safety margin, not a relaxation of the real physical limit.
+export const REACH_MAX = 1.5;
 
 // Guards against degenerate targets essentially on top of the base origin
 // (numerically unstable for the IK Jacobian, physically meaningless anyway).

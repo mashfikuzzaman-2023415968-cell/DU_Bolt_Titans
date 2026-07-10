@@ -91,6 +91,15 @@ export default function Scene3D() {
       robot.rotation.set(0, 0, 0);
       worldGroup.add(robot);
 
+      // Default "home" pose: bend the shoulder/elbow so the arm starts well
+      // inside its workspace instead of dead straight up. All-zero angles put
+      // the tip exactly at the 1.497m reach limit (a kinematic singularity) —
+      // any lateral jog from there immediately exceeds REACH_MAX and gets
+      // rejected by the safety gate before the arm can move at all.
+      robot.setJointValue("joint_2", -0.6);
+      robot.setJointValue("joint_3", 1.1);
+      robot.setJointValue("joint_5", -0.5);
+
       renderKeyPanel(worldGroup, keyConfig);
       registerRobot(robot, keyConfig);
 
