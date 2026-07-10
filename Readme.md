@@ -39,13 +39,17 @@
 |---|---|
 | ![Overview](docs/screenshots/01-overview.png) | ![PIN autopilot](docs/screenshots/05-pin-autopilot.png) |
 
-| Agentic natural-language control (Phase 3B bonus) | Safety gate rejecting an unreachable target |
+| **Precision & Repeatability self-test (Phase 4)** | Agentic natural-language control (Phase 3B bonus) |
 |---|---|
-| ![Agent](docs/screenshots/04-agent-multistep.png) | ![Safety rejection](docs/screenshots/06-safety-rejection.png) |
+| ![Repeatability](docs/screenshots/07-repeatability.png) | ![Agent](docs/screenshots/04-agent-multistep.png) |
 
-| Deterministic voice control (Phase 3) | Light theme (accessibility) |
+| Safety gate rejecting an unreachable target | Deterministic voice control (Phase 3) |
 |---|---|
-| ![Voice](docs/screenshots/03-voice.png) | ![Light theme](docs/screenshots/02-overview-light.png) |
+| ![Safety rejection](docs/screenshots/06-safety-rejection.png) | ![Voice](docs/screenshots/03-voice.png) |
+
+| Light / dark theme (accessibility) | |
+|---|---|
+| ![Light theme](docs/screenshots/02-overview-light.png) | |
 
 ---
 
@@ -61,7 +65,7 @@ pipeline, five triggers, one safety gate.**
 | **2 · Move the arm** (controls) | Multiple manual controls | On‑screen **joystick**, **keyboard** (WASD/arrows + Q/E + base rotate), and a dashboard **Go‑To** form — all emit the same `MotionCommand`. | `JoystickPad.tsx`, `useKeyboardJog.ts`, `Dashboard.tsx` |
 | **3 · Talk to the arm** | Deterministic voice control | Web Speech API → **regex/keyword** parser (no LLM) → `MotionCommand`. Text-box fallback runs the identical parser. Spoken confirmation via `speechSynthesis`. | `src/lib/voiceCommands.ts`, `VoiceControl.tsx` |
 | **3B · Agentic voice** (bonus) | Free-form, multi-step, safe | Claude Haiku 4.5 (forced tool-use) → ordered plan → **each step re-validated and safety-gated individually**, executed sequentially, stops at the first rejection, asks for clarification instead of guessing. | `api/agent.js` / `server/index.js`, `src/lib/agentCommands.ts`, `AgentControl.tsx` |
-| **4 · Autonomous PIN** | Enter a 6-digit PIN, verify ±5 mm | Approach → descend → touch → retract per digit; Euclidean **actual‑vs‑target error logged per key**, ±5 mm enforced. Stop/abort mid-run. | `src/lib/pinAutopilot.ts`, `PinEntryPanel.tsx` |
+| **4 · Autonomous PIN** | Enter a 6-digit PIN, verify ±5 mm | Approach → descend → touch → retract per digit; Euclidean **actual‑vs‑target error logged per key**, ±5 mm enforced, stop/abort mid-run. **Plus a Precision & Repeatability self-test** (new) that runs a PIN N× back-to-back and aggregates success-rate + mean/max/std-dev error. | `src/lib/pinAutopilot.ts`, `PinEntryPanel.tsx`, `src/lib/repeatabilityTest.ts`, `RepeatabilityTest.tsx` |
 | **5 · Electrical schematic** | ESP32 + 6 servos, pin map, PoC | Full schematic, pin-mapping table, power-rail reasoning, `sketch.ino` firmware with an HTTP API, and a **live Wokwi simulation**. | [`docs/`](docs/), [Wokwi ↑](https://wokwi.com/projects/469142148825616385) |
 | **Architecture** | One clear pipeline | Every input reduces to a `MotionCommand` and funnels through `armStore.executeCommand` — the only code allowed to touch `robot.joints`. | `src/store/armStore.ts` |
 | **Safety** | Deterministic validation, no bypass | A single `checkWorkspaceBounds` gate (reach envelope + floor) runs before every IK solve; failures are rejected with a readable reason and the arm never moves. Live-provable via the pipeline log. | `src/lib/safety.ts` |
@@ -230,13 +234,42 @@ npm run preview   # serve the production build locally
   `touch key N`, `home`.
 - **PIN tab:** enter a 6-digit PIN (digits 1–6) and click "Enter PIN" to watch the
   arm autonomously sequence through each key, reporting the final position error
-  (mm, and % of the ±5 mm tolerance) per touch.
+  (mm, and % of the ±5 mm tolerance) per touch. Below it, the **Precision &
+  Repeatability self-test** (new — see §5a) runs the same sequence many times to
+  quantify how *consistently* the arm hits each key, not just whether one run
+  works.
 - **Agent tab (bonus):** type or speak a free-form instruction (e.g. *"nudge the
   tip toward the panel and tap key 5 twice"*). The plan is read back, then
   executed step-by-step with a live per-step checklist.
 - **Pipeline activity log** (bottom of the dashboard) shows every command from
   every source, accepted or rejected, with the reason — the live proof that all
   control surfaces share one gate.
+
+## 5a. Precision & Repeatability self-test (new autopilot feature)
+
+The problem statement frames the 6-key panel as *"a standard test fixture used
+across Vantage's test rigs to validate **precision and repeatability**."* A
+single successful PIN run proves the arm *can* hit the keys once; it doesn't
+prove it does so *reliably*. So the Autopilot tab now includes a
+**Precision & Repeatability self-test** directly below the single-run panel.
+
+- **What it does:** runs a chosen PIN **N times back-to-back** (1–50 repeats) and
+  aggregates the real per-touch position error the IK pipeline reports:
+  **success rate**, **mean error**, **max error**, and **standard deviation**
+  (mm), with an expandable **per-run breakdown** (each run's touches, per-key
+  error, and timing).
+- **Why it matters for the rubric:** it turns "±5 mm tolerance" from a single
+  pass/fail into a measured distribution — e.g. a typical run reports
+  *100 % success, mean ≈ 0.28 mm, max ≈ 0.39 mm, std ≈ 0.05 mm*, i.e. the arm
+  lands **~13× tighter than the ±5 mm requirement, run after run.**
+- **No special code path.** It calls the exact same
+  `armStore.executeCommand({ type: 'touch_key', … })` every other input uses
+  (tagged `source: 'autopilot'`) — it only *measures and aggregates* what the
+  pipeline already reports. It cannot bypass the safety gate or the IK
+  convergence check, and reuses the same "stop on first failure" convention as
+  the rest of the app.
+- **Code:** [`src/lib/repeatabilityTest.ts`](src/lib/repeatabilityTest.ts)
+  (pure measurement/stats), [`src/components/RepeatabilityTest.tsx`](src/components/RepeatabilityTest.tsx) (UI).
 
 ## 6. Testing
 
@@ -365,11 +398,19 @@ validation first.
 
 ## 11. Team contributions
 
-_DU_Bolt_Titans — Techathon Nationals._
+**Team DU_Bolt_Titans** — Techathon Nationals, Final Round. The project was
+developed across per-member branches (`taeen`, `sara`, `raisa`, `salwa`) and
+then consolidated into the single shipped application on `main`.
 
-| Member | Contribution |
-|---|---|
-| _…_ | _to be filled in per member before final submission_ |
+| Member | Focus area | Key contributions |
+|---|---|---|
+| **Mashfikuzzaman Taeen** | Kinematics & core architecture | Damped-Least-Squares **IK solver** + forward kinematics (`src/lib/ik.ts`), the smooth **eased joint animation** (`src/lib/animate.ts`), the shared **command-bus + deterministic safety-gate** design, and the light/dark **UI/UX design system** (control rail, dashboard, theming) the final app is built on. |
+| **Sara Binte Shafayet** | Integration, visualization & delivery | Consolidated the project onto the **React 19 + Vite** stack; **Phase 1** 3D viewer + live dashboard (`src/components/Scene3D.tsx`, `Dashboard.tsx`) and the `armStore` pipeline; the **Phase 3B Claude agent backend** (`api/agent.js`, `server/index.js`); the **Vitest** test suite; and the **Vercel deployment**. |
+| **Raia Tabassum** | Natural-language & agentic control | **Phase 3** deterministic voice control (`src/lib/voiceCommands.ts`) and the **Phase 3B agentic layer** — NLP → motion decomposition, clarification-over-guessing, per-step safety re-validation and spoken feedback; and the original **Precision & Repeatability self-test**. |
+| **Salwa Baki** | Autonomy & hardware | **Phase 4** autonomous PIN entry (`src/lib/pinAutopilot.ts`) — approach → descend → touch → retract sequencing and ±5 mm tolerance validation; and the **Phase 5** electrical schematic + Wokwi ESP32 firmware ([`docs/`](docs/)). |
+
+_All four members contributed to cross-branch integration, end-to-end testing,
+this documentation, and demo preparation._
 
 ## 12. Challenges faced
 
