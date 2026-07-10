@@ -64,7 +64,6 @@ export default function Scene3D() {
     let disposed = false;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x11151c);
 
     const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 20);
     camera.up.set(0, 0, 1); // scene is Z-up (matches URDF / key.config.json base_link frame)
@@ -87,9 +86,37 @@ export default function Scene3D() {
     fill.position.set(-1.5, 1, 0.5);
     scene.add(fill);
 
-    const grid = new THREE.GridHelper(2, 20, 0x3a4252, 0x22262f);
-    grid.rotation.x = Math.PI / 2; // GridHelper defaults to the XZ plane; rotate into XY (our floor)
-    scene.add(grid);
+    // Background/grid follow the app's light/dark theme (ThemeToggle sets
+    // data-theme on <html>; the OS-level scheme is the fallback) — read the
+    // same CSS custom properties the rest of the UI uses, rather than a
+    // second hardcoded color pair that could drift out of sync with them.
+    let grid: THREE.GridHelper | null = null;
+
+    function readCssColor(varName: string): THREE.Color {
+      const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+      const match = raw.match(/(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+      if (!match) return new THREE.Color(0x11151c);
+      const [, r, g, b] = match;
+      return new THREE.Color(Number(r) / 255, Number(g) / 255, Number(b) / 255);
+    }
+
+    function applyTheme() {
+      scene.background = readCssColor('--color-bg');
+      if (grid) {
+        scene.remove(grid);
+        grid.dispose();
+      }
+      const gridColor = readCssColor('--color-hairline');
+      grid = new THREE.GridHelper(2, 20, gridColor, gridColor);
+      grid.rotation.x = Math.PI / 2; // GridHelper defaults to the XZ plane; rotate into XY (our floor)
+      scene.add(grid);
+    }
+
+    applyTheme();
+    const themeObserver = new MutationObserver(applyTheme);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    mediaQuery.addEventListener('change', applyTheme);
 
     const axes = new THREE.AxesHelper(0.2);
     scene.add(axes);
@@ -133,6 +160,8 @@ export default function Scene3D() {
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      themeObserver.disconnect();
+      mediaQuery.removeEventListener('change', applyTheme);
       controls.dispose();
       renderer.dispose();
       container.removeChild(renderer.domElement);
@@ -140,10 +169,16 @@ export default function Scene3D() {
   }, []);
 
   return (
-    <div className="scene3d-container" ref={containerRef}>
-      {status === 'loading' && <div className="scene3d-overlay">Loading arm model…</div>}
+    <div className="relative h-full w-full" ref={containerRef}>
+      {status === 'loading' && (
+        <div className="absolute inset-0 flex items-center justify-center bg-bg/70 text-sm text-muted">
+          Loading arm model…
+        </div>
+      )}
       {status === 'error' && (
-        <div className="scene3d-overlay scene3d-overlay-error">Failed to load: {error}</div>
+        <div className="absolute inset-0 flex items-center justify-center bg-bg/70 text-sm text-danger">
+          Failed to load: {error}
+        </div>
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 // Minimal ambient types for the (non-standardized) Web Speech API, just
 // enough surface for VoiceControl.tsx. Not shipped in lib.dom.d.ts.
 interface SpeechRecognitionResultEvent extends Event {
+  resultIndex: number;
   results: {
     length: number;
     [index: number]: { [index: number]: { transcript: string; confidence: number }; isFinal: boolean };

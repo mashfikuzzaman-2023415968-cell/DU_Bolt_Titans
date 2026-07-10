@@ -1,95 +1,122 @@
 import { useState } from 'react';
 import Scene3D from './components/Scene3D';
 import Dashboard from './components/Dashboard';
-import LogPanel from './components/LogPanel';
 import JoystickPad from './components/JoystickPad';
 import VoiceControl from './components/VoiceControl';
 import PinEntryPanel from './components/PinEntryPanel';
 import AgentControl from './components/AgentControl';
+import Logo from './components/Logo';
+import ThemeToggle from './components/ThemeToggle';
+import ControlRail, { type RailTab } from './components/ControlRail';
+import { JoystickIcon, KeyboardIcon, MicIcon, KeypadIcon, BotIcon, CloseIcon } from './components/icons';
 import { useKeyboardJog } from './hooks/useKeyboardJog';
-import { useArmStore } from './store/armStore';
-import './App.css';
 
-type Tab = 'manual' | 'voice' | 'autopilot' | 'agent';
+type TabId = 'joystick' | 'keyboard' | 'voice' | 'autopilot' | 'agent';
+
+const TABS: RailTab[] = [
+  { id: 'joystick', icon: JoystickIcon, label: 'Joystick' },
+  { id: 'keyboard', icon: KeyboardIcon, label: 'Keyboard' },
+  { id: 'voice', icon: MicIcon, label: 'Voice' },
+  { id: 'autopilot', icon: KeypadIcon, label: 'PIN' },
+  { id: 'agent', icon: BotIcon, label: 'Agent' },
+];
+
+const PANEL_TITLES: Record<TabId, string> = {
+  joystick: 'Joystick — jog X/Y/Z',
+  keyboard: 'Keyboard — WASD / arrows',
+  voice: 'Voice — deterministic phrases',
+  autopilot: 'Autonomous PIN entry',
+  agent: 'Agent — free-form language (bonus)',
+};
+
+function KeyboardPanel({ enabled, onToggle }: { enabled: boolean; onToggle: (v: boolean) => void }) {
+  return (
+    <div className="flex flex-col gap-3 p-5">
+      <div className="text-xs font-medium uppercase tracking-wide text-muted">Keyboard jog</div>
+      <div className="flex flex-col gap-1.5 rounded-md border border-hairline bg-surface2 p-3 font-mono text-xs text-ink">
+        <div className="flex justify-between">
+          <span className="text-muted">W/S or ↑/↓</span>
+          <span>jog X</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted">A/D or ←/→</span>
+          <span>jog Y</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted">Q/E</span>
+          <span>jog Z</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted">[ / ]</span>
+          <span>rotate base</span>
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-xs text-muted">
+        <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} className="accent-accent2" />
+        capture keyboard
+      </label>
+    </div>
+  );
+}
 
 function App() {
-  const [tab, setTab] = useState<Tab>('manual');
+  const [active, setActive] = useState<TabId | null>('joystick');
   const [keyboardEnabled, setKeyboardEnabled] = useState(true);
-  const executeCommand = useArmStore((s) => s.executeCommand);
   useKeyboardJog(keyboardEnabled);
 
+  function handleSelect(id: string) {
+    setActive((current) => (current === id ? null : (id as TabId)));
+  }
+
   return (
-    <div className="app-root">
-      <header className="app-header">
-        <h1>Vantage Arm — Simulation &amp; Control Suite</h1>
-        <p className="app-subtitle">
-          One motion pipeline, five triggers: dashboard, joystick, keyboard, voice, autopilot
-          — plus an optional agentic layer (bonus).
-        </p>
+    <main className="flex h-screen w-screen flex-col bg-bg text-ink">
+      <header className="flex items-center justify-between border-b border-hairline px-4 py-2.5">
+        <div className="flex items-center gap-2.5">
+          <Logo />
+          <div>
+            <h1 className="text-sm font-semibold leading-tight text-ink">Vantage Arm — Simulation &amp; Control Suite</h1>
+            <p className="text-[11px] leading-tight text-muted">
+              One motion pipeline, five triggers — plus an optional agentic layer (bonus). DU_Bolt_Titans
+            </p>
+          </div>
+        </div>
+        <ThemeToggle />
       </header>
 
-      <main className="app-main">
-        <div className="viewer-column">
-          <Scene3D />
-          <div className="viewer-caption">
-            Drag to orbit · scroll to zoom · axes shown at base origin
-          </div>
-        </div>
+      <div className="flex flex-1 gap-3 overflow-hidden p-3">
+        <ControlRail tabs={TABS} active={active} onSelect={handleSelect} />
 
-        <div className="control-column">
-          <Dashboard />
-
-          <div className="panel">
-            <div className="panel-header tab-header">
-              <button className={tab === 'manual' ? 'tab-active' : ''} onClick={() => setTab('manual')}>
-                Manual
-              </button>
-              <button className={tab === 'voice' ? 'tab-active' : ''} onClick={() => setTab('voice')}>
-                Voice
-              </button>
-              <button className={tab === 'autopilot' ? 'tab-active' : ''} onClick={() => setTab('autopilot')}>
-                Autopilot
-              </button>
-              <button className={tab === 'agent' ? 'tab-active' : ''} onClick={() => setTab('agent')}>
-                Agent
+        {active && (
+          <div className="flex w-[300px] flex-shrink-0 flex-col overflow-hidden rounded-2xl border border-hairline bg-surface">
+            <div className="flex items-center justify-between border-b border-hairline px-3 py-2">
+              <span className="text-xs font-medium text-ink">{PANEL_TITLES[active]}</span>
+              <button
+                onClick={() => setActive(null)}
+                aria-label="Close panel"
+                className="flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-surface2 hover:text-ink"
+              >
+                <CloseIcon />
               </button>
             </div>
-
-            {tab === 'manual' && (
-              <div className="manual-tab">
-                <h3>Joystick</h3>
-                <JoystickPad />
-                <h3>Keyboard</h3>
-                <label className="keyboard-toggle">
-                  <input
-                    type="checkbox"
-                    checked={keyboardEnabled}
-                    onChange={(e) => setKeyboardEnabled(e.target.checked)}
-                  />
-                  Keyboard jog enabled
-                </label>
-                <div className="keyboard-hint">
-                  Arrows / WASD = X/Y jog · Q/E = Z up/down · [ / ] = rotate base
-                </div>
-                <h3>Home</h3>
-                <button
-                  className="home-btn"
-                  onClick={() => executeCommand({ type: 'home', source: 'dashboard' })}
-                >
-                  Return to home pose
-                </button>
-              </div>
-            )}
-
-            {tab === 'voice' && <VoiceControl />}
-            {tab === 'autopilot' && <PinEntryPanel />}
-            {tab === 'agent' && <AgentControl />}
+            <div className="flex-1 overflow-y-auto">
+              {active === 'joystick' && <JoystickPad />}
+              {active === 'keyboard' && <KeyboardPanel enabled={keyboardEnabled} onToggle={setKeyboardEnabled} />}
+              {active === 'voice' && <VoiceControl />}
+              {active === 'autopilot' && <PinEntryPanel />}
+              {active === 'agent' && <AgentControl />}
+            </div>
           </div>
+        )}
 
-          <LogPanel />
+        <div className="relative flex-1 overflow-hidden rounded-2xl border border-hairline">
+          <Scene3D />
         </div>
-      </main>
-    </div>
+
+        <aside className="w-80 flex-shrink-0 overflow-hidden rounded-2xl border border-hairline bg-surface">
+          <Dashboard />
+        </aside>
+      </div>
+    </main>
   );
 }
 

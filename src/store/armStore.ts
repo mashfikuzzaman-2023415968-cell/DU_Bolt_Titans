@@ -5,14 +5,21 @@ import type { CommandResult, CommandSource, KeyPanelConfig, LogEntry, MotionComm
 import { getTipPosition, snapshotJointAngles, restoreJointAngles, solveIK } from '../lib/ik';
 import { checkWorkspaceBounds } from '../lib/safety';
 import { animateJointTransition } from '../lib/animate';
-import { HOME_TARGET_M, HOVER_OFFSET_M, TOUCH_TOLERANCE_M } from '../lib/constants';
+import { HOME_TARGET_M, TOUCH_TOLERANCE_M } from '../lib/constants';
+import { hoverTarget } from '../lib/pinAutopilot';
 
 let logId = 0;
+
+export interface JointLimit {
+  lower: number;
+  upper: number;
+}
 
 interface ArmStoreState {
   robot: URDFRobot | null;
   keyPanel: KeyPanelConfig | null;
   jointAngles: Record<string, number>;
+  jointLimits: Record<string, JointLimit>;
   tipPosition: Vec3;
   busy: boolean;
   activeSource: CommandSource | null;
@@ -22,6 +29,20 @@ interface ArmStoreState {
   executeCommand: (cmd: MotionCommand) => Promise<CommandResult>;
   resolveKeyTarget: (key: string) => Vec3 | null;
   pushLog: (source: CommandSource | 'system', level: LogEntry['level'], message: string) => void;
+  clearLog: () => void;
+}
+
+// Read once from the URDF on load — per-joint (lower, upper) bounds in
+// radians, sourced from the model itself rather than hardcoded, so the
+// dashboard's limit-proximity bars can never disagree with what the IK
+// solver and rotate_joint handler actually enforce.
+function readJointLimits(robot: URDFRobot): Record<string, JointLimit> {
+  const limits: Record<string, JointLimit> = {};
+  for (const name of Object.keys(robot.joints)) {
+    const limit = robot.joints[name]?.limit;
+    if (limit) limits[name] = { lower: limit.lower, upper: limit.upper };
+  }
+  return limits;
 }
 
 function readRobotState(robot: URDFRobot): { jointAngles: Record<string, number>; tipPosition: Vec3 } {
@@ -45,7 +66,7 @@ function resolveTargets(
     case 'touch_key': {
       const target = resolveKeyTarget(cmd.key);
       if (!target) return null;
-      const hover = { ...target, z: target.z + HOVER_OFFSET_M };
+      const hover = hoverTarget(target);
       // dip down to touch, then retract — leaves the stylus at a safe hover
       // height so the next command in a sequence (e.g. the next PIN digit)
       // never has to cross the panel surface to get there.
@@ -73,6 +94,7 @@ export const useArmStore = create<ArmStoreState>()((set, get) => ({
   robot: null,
   keyPanel: null,
   jointAngles: {},
+  jointLimits: {},
   tipPosition: { x: 0, y: 0, z: 0 },
   busy: false,
   activeSource: null,
@@ -82,6 +104,8 @@ export const useArmStore = create<ArmStoreState>()((set, get) => ({
     set((s) => ({
       log: [...s.log.slice(-49), { id: logId++, ts: Date.now(), source, level, message }],
     })),
+
+  clearLog: () => set({ log: [] }),
 
   init: (robot, keyPanel) => {
     // The URDF's all-zero pose is a singular, fully-outstretched
@@ -95,7 +119,8 @@ export const useArmStore = create<ArmStoreState>()((set, get) => ({
     }
 
     const { jointAngles, tipPosition } = readRobotState(robot);
-    set({ robot, keyPanel, jointAngles, tipPosition });
+    const jointLimits = readJointLimits(robot);
+    set({ robot, keyPanel, jointAngles, jointLimits, tipPosition });
     get().pushLog('system', 'info', 'Robot and key panel loaded.');
   },
 

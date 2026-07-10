@@ -1,16 +1,69 @@
-:root {
-  font: 14px/1.4 system-ui, 'Segoe UI', Roboto, sans-serif;
-  color-scheme: dark;
-  color: #e7ebf3;
-  background: #0d0f14;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@import "tailwindcss";
+
+/*
+ * Design tokens. Light is the default; dark follows system preference, and
+ * an explicit data-theme attribute (set by ThemeToggle) always wins over
+ * both — same convention studied from a teammate's (taeen) branch, ported
+ * here onto Tailwind v4's CSS-first @theme config instead of a
+ * tailwind.config.ts + the old rgb(var(..) / <alpha-value>) v3 idiom (v4's
+ * color-mix()-based opacity modifiers work directly off a normal color
+ * value, so plain rgb(r g b) below is enough).
+ */
+@theme {
+  --color-bg: rgb(244 246 250);
+  --color-surface: rgb(255 255 255);
+  --color-surface2: rgb(237 241 247);
+  --color-ink: rgb(22 39 58);
+  --color-muted: rgb(90 108 130);
+  --color-hairline: rgb(214 221 230);
+  --color-accent: rgb(181 115 15);
+  --color-accent2: rgb(29 95 184);
+  --color-success: rgb(31 138 95);
+  --color-danger: rgb(194 59 52);
+
+  --font-display: ui-serif, "Iowan Old Style", "Palatino Linotype", "Noto Serif", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, monospace;
 }
 
-* {
-  box-sizing: border-box;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: rgb(11 15 20);
+    --color-surface: rgb(18 24 31);
+    --color-surface2: rgb(22 29 38);
+    --color-ink: rgb(230 232 235);
+    --color-muted: rgb(138 148 163);
+    --color-hairline: rgb(40 48 58);
+    --color-accent: rgb(242 169 63);
+    --color-accent2: rgb(91 155 255);
+    --color-success: rgb(52 211 153);
+    --color-danger: rgb(239 83 80);
+  }
+}
+
+:root[data-theme="dark"] {
+  --color-bg: rgb(11 15 20);
+  --color-surface: rgb(18 24 31);
+  --color-surface2: rgb(22 29 38);
+  --color-ink: rgb(230 232 235);
+  --color-muted: rgb(138 148 163);
+  --color-hairline: rgb(40 48 58);
+  --color-accent: rgb(242 169 63);
+  --color-accent2: rgb(91 155 255);
+  --color-success: rgb(52 211 153);
+  --color-danger: rgb(239 83 80);
+}
+
+:root[data-theme="light"] {
+  --color-bg: rgb(244 246 250);
+  --color-surface: rgb(255 255 255);
+  --color-surface2: rgb(237 241 247);
+  --color-ink: rgb(22 39 58);
+  --color-muted: rgb(90 108 130);
+  --color-hairline: rgb(214 221 230);
+  --color-accent: rgb(181 115 15);
+  --color-accent2: rgb(29 95 184);
+  --color-success: rgb(31 138 95);
+  --color-danger: rgb(194 59 52);
 }
 
 html,
@@ -21,21 +74,37 @@ body,
 }
 
 body {
-  background: #0d0f14;
-  color: #e7ebf3;
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+  font: 14px/1.4 system-ui, "Segoe UI", Roboto, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-h1,
-h2,
-h3 {
-  font-weight: 600;
-  color: #e7ebf3;
+* {
+  box-sizing: border-box;
 }
 
-button {
-  font-family: inherit;
+::selection {
+  background: color-mix(in srgb, var(--color-accent2) 30%, transparent);
 }
 
-input {
-  font-family: inherit;
+/* Slim, theme-aware scrollbars for the panels. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-hairline) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-hairline);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
 }

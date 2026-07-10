@@ -90,23 +90,34 @@ export default function JoystickPad() {
   );
 
   return (
-    <div className="joystick-row">
+    <div className="flex flex-col items-center gap-4 p-5">
+      <div className="text-xs font-medium uppercase tracking-wide text-muted">Jog X / Y</div>
       <div
-        className="joystick-pad"
         ref={padRef}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={stopDrag}
         onPointerCancel={stopDrag}
+        className="relative h-[120px] w-[120px] touch-none rounded-full border border-hairline bg-surface2 shadow-inner"
       >
         <div
-          className="joystick-knob"
-          style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
+          className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent2 shadow-md"
+          style={{ transform: `translate(-50%, -50%) translate(${knob.x}px, ${knob.y}px)` }}
         />
       </div>
-      <div className="joystick-z-controls">
-        <button className="jog-btn" {...zUp}>Z+</button>
-        <button className="jog-btn" {...zDown}>Z-</button>
+      <div className="flex gap-2">
+        <button
+          className="rounded-md border border-hairline bg-surface2 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hairline/40"
+          {...zUp}
+        >
+          Z+
+        </button>
+        <button
+          className="rounded-md border border-hairline bg-surface2 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hairline/40"
+          {...zDown}
+        >
+          Z−
+        </button>
       </div>
     </div>
   );

@@ -1,16 +1,21 @@
 import express from 'express';
-import { GoogleGenAI, Type } from '@google/genai';
+import Anthropic from '@anthropic-ai/sdk';
 
 const PORT = process.env.AGENT_PORT || 8787;
-const apiKey = process.env.GEMINI_API_KEY;
+const apiKey = process.env.ANTHROPIC_API_KEY;
 
 if (!apiKey) {
   console.error(
-    'GEMINI_API_KEY is not set. Copy .env.example to .env and add your key before using the agent (Phase 3B) tab.',
+    'ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key before using the agent (Phase 3B) tab.',
   );
 }
 
-const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const anthropic = apiKey ? new Anthropic({ apiKey }) : null;
+
+// Claude Haiku 4.5 — the fast/cheap tier is the right fit for a single
+// low-latency intent-parse per utterance; no need for a larger model just
+// to translate a short instruction into a handful of structured fields.
+const MODEL = 'claude-haiku-4-5-20251001';
 
 const JOINT_INFO = [
   { name: 'joint_1', label: 'base yaw', limitDeg: 180 },
@@ -28,63 +33,56 @@ const JOINT_INFO = [
 // how much a single hallucinated command can do, independent of (and in
 // addition to) the deterministic safety gate every command still passes
 // through client-side before anything moves.
-const RESPONSE_SCHEMA = {
-  type: Type.OBJECT,
-  properties: {
-    understood: {
-      type: Type.STRING,
-      description: 'One-sentence plain-language paraphrase of what you understood from the instruction.',
-    },
-    clarification: {
-      type: Type.STRING,
-      nullable: true,
-      description:
-        'A clarifying question to ask the operator INSTEAD of guessing, if the instruction is ambiguous, ' +
-        'underspecified, or requests something outside the arm\'s abilities. Null if no clarification is needed.',
-    },
-    commands: {
-      type: Type.ARRAY,
-      description: 'Ordered list of structured commands to execute. Empty if a clarification is needed instead.',
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          type: {
-            type: Type.STRING,
-            enum: ['move_delta', 'rotate_joint', 'touch_key', 'home'],
+//
+// Forced tool-use (tool_choice below) is Claude's structured-output
+// mechanism — constraining the model to emit exactly this tool's
+// input_schema is more reliable than asking for free-form JSON in prose,
+// and Claude literally cannot return anything else once a tool is forced.
+const AGENT_TOOL = {
+  name: 'emit_motion_plan',
+  description: 'Return the structured motion plan (or a clarifying question) for the robotic arm.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      understood: {
+        type: 'string',
+        description: 'One-sentence plain-language paraphrase of what you understood from the instruction.',
+      },
+      clarification: {
+        type: ['string', 'null'],
+        description:
+          'A clarifying question to ask the operator INSTEAD of guessing, if the instruction is ambiguous, ' +
+          'underspecified, or requests something outside the arm\'s abilities. Null if no clarification is needed.',
+      },
+      commands: {
+        type: 'array',
+        description: 'Ordered list of structured commands to execute. Empty if a clarification is needed instead.',
+        items: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['move_delta', 'rotate_joint', 'touch_key', 'home'] },
+            deltaCm: {
+              type: 'object',
+              description: 'For move_delta only: relative nudge in centimeters, in the base_link frame.',
+              properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } },
+            },
+            joint: {
+              type: 'string',
+              description: 'For rotate_joint only: one of ' + JOINT_INFO.map((j) => j.name).join(', '),
+            },
+            degrees: { type: 'number', description: 'For rotate_joint only: signed degrees to rotate by.' },
+            key: { type: 'string', description: 'For touch_key only: one of "1".."6".' },
           },
-          deltaCm: {
-            type: Type.OBJECT,
-            nullable: true,
-            description: 'For move_delta only: relative nudge in centimeters, in the base_link frame.',
-            properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER }, z: { type: Type.NUMBER } },
-          },
-          joint: {
-            type: Type.STRING,
-            nullable: true,
-            description: 'For rotate_joint only: one of ' + JOINT_INFO.map((j) => j.name).join(', '),
-          },
-          degrees: {
-            type: Type.NUMBER,
-            nullable: true,
-            description: 'For rotate_joint only: signed degrees to rotate by.',
-          },
-          key: {
-            type: Type.STRING,
-            nullable: true,
-            description: 'For touch_key only: one of "1".."6".',
-          },
+          required: ['type'],
         },
-        required: ['type'],
       },
     },
+    required: ['understood', 'commands'],
   },
-  required: ['understood', 'commands'],
 };
 
-function buildSystemInstruction(state, keyPanel) {
-  const jointLines = JOINT_INFO.map(
-    (j) => `  - ${j.name} (${j.label}): mechanical limit ±${j.limitDeg}°`,
-  ).join('\n');
+function buildSystemPrompt(state, keyPanel) {
+  const jointLines = JOINT_INFO.map((j) => `  - ${j.name} (${j.label}): mechanical limit ±${j.limitDeg}°`).join('\n');
   const keyLines = Object.entries(keyPanel?.keys ?? {})
     .map(([k, p]) => `  - key "${k}": x=${p.x}m, y=${p.y}m, z=${p.z}m`)
     .join('\n');
@@ -106,15 +104,16 @@ YOUR JOB:
 2. If the instruction is ambiguous, underspecified (e.g. "press it" with no key named), or asks for something physically impossible for this arm, do NOT guess — set "clarification" to a short, specific question and leave "commands" empty.
 3. If you understood it, set "understood" to a one-sentence paraphrase and fill "commands" with the ordered steps.
 4. You are NOT responsible for verifying reachability or joint limits — every command you produce still passes through a separate deterministic safety check before anything moves, and will be rejected there if it's invalid. Your job is translation and, when genuinely unclear, asking — not enforcement.
-5. Keep "understood" and "clarification" short — they'll be read aloud to the operator.`;
+5. Keep "understood" and "clarification" short — they'll be read aloud to the operator.
+6. You MUST call the emit_motion_plan tool with your response. Never respond in plain text.`;
 }
 
 const app = express();
 app.use(express.json());
 
 app.post('/api/agent', async (req, res) => {
-  if (!ai) {
-    res.status(503).json({ error: 'Server is missing GEMINI_API_KEY.' });
+  if (!anthropic) {
+    res.status(503).json({ error: 'Server is missing ANTHROPIC_API_KEY.' });
     return;
   }
 
@@ -130,43 +129,36 @@ app.post('/api/agent', async (req, res) => {
 
   try {
     const historyText = Array.isArray(history) && history.length
-      ? '\n\nRECENT CONVERSATION (oldest first):\n' +
-        history.map((h) => `  ${h.role}: ${h.text}`).join('\n')
+      ? '\n\nRECENT CONVERSATION (oldest first):\n' + history.map((h) => `  ${h.role}: ${h.text}`).join('\n')
       : '';
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
-      contents: `${instruction}${historyText}`,
-      config: {
-        systemInstruction: buildSystemInstruction(state, keyPanel),
-        responseMimeType: 'application/json',
-        responseSchema: RESPONSE_SCHEMA,
-        temperature: 0.2,
-      },
+    const response = await anthropic.messages.create({
+      model: MODEL,
+      max_tokens: 1024,
+      system: buildSystemPrompt(state, keyPanel),
+      messages: [{ role: 'user', content: `${instruction}${historyText}` }],
+      tools: [AGENT_TOOL],
+      tool_choice: { type: 'tool', name: 'emit_motion_plan' },
     });
 
-    const text = response.text;
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      res.status(502).json({ error: 'Model did not return valid JSON.', raw: text });
+    const toolUse = response.content.find((b) => b.type === 'tool_use');
+    if (!toolUse) {
+      res.status(502).json({ error: 'Model returned no structured output.' });
       return;
     }
 
-    res.json(parsed);
+    res.json(toolUse.input);
   } catch (err) {
     console.error('Agent request failed:', err);
     res.status(err?.status && Number.isInteger(err.status) ? err.status : 500).json({ error: extractCleanMessage(err) });
   }
 });
 
-// The SDK's ApiError.message is often the raw upstream JSON error body
-// stringified (e.g. `{"error":{"message":"...","status":"RESOURCE_EXHAUSTED"}}`).
-// Pull out just the human-readable message so the UI shows a sentence, not
-// a JSON dump the operator has to squint at during a demo.
+// The SDK's APIError.message is sometimes the raw upstream JSON error body
+// stringified. Pull out just the human-readable message so the UI shows a
+// sentence, not a JSON dump the operator has to squint at during a demo.
 function extractCleanMessage(err) {
-  const raw = err instanceof Error ? err.message : String(err);
+  const raw = err?.error?.error?.message ?? (err instanceof Error ? err.message : String(err));
   try {
     const parsed = JSON.parse(raw);
     if (parsed?.error?.message) return parsed.error.message;
