@@ -9,6 +9,11 @@
 > input flows through one shared, safety-gated motion pipeline.**
 
 <p>
+  <a href="https://du-bolt-titans.vercel.app/"><img alt="Live demo" src="https://img.shields.io/badge/▶_Live_demo-du--bolt--titans.vercel.app-000?logo=vercel&logoColor=white"></a>
+  <a href="https://wokwi.com/projects/469142148825616385"><img alt="Wokwi sim" src="https://img.shields.io/badge/⚡_Wokwi_sim-run_in_browser-8A2BE2"></a>
+</p>
+
+<p>
   <img alt="React" src="https://img.shields.io/badge/React_19-000?logo=react&logoColor=61DAFB">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white">
   <img alt="Vite" src="https://img.shields.io/badge/Vite_8-646CFF?logo=vite&logoColor=white">
@@ -21,7 +26,7 @@
 
 | | |
 |---|---|
-| **▶ Live demo (Vercel)** | _deploying — link will be added here shortly_ |
+| **▶ Live demo (Vercel)** | **https://du-bolt-titans.vercel.app/** |
 | **⚡ Phase 5 circuit (Wokwi, runs live in browser)** | https://wokwi.com/projects/469142148825616385 |
 | **📐 Electrical schematic + pin mapping** | [`docs/electrical-schematic.md`](docs/electrical-schematic.md) |
 | **🔥 Firmware / circuit files** | [`docs/wokwi/sketch.ino`](docs/wokwi/sketch.ino) · [`docs/wokwi/diagram.json`](docs/wokwi/diagram.json) |
