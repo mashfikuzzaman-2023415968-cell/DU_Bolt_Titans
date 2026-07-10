@@ -2,6 +2,7 @@ import Scene3D from "@/components/Scene3D";
 import Dashboard from "@/components/Dashboard";
 import JoystickControl from "@/components/JoystickControl";
 import KeyboardControl from "@/components/KeyboardControl";
+import PinAutopilot from "@/components/PinAutopilot";
 
 export default function Home() {
   return (
@@ -11,7 +12,7 @@ export default function Home() {
           Dry Run — Vantage Arm Simulator
         </h1>
         <p className="text-xs text-neutral-500">
-          Phase 1 (Visualization &amp; Dashboard) + Phase 2 (IK, Joystick &amp; Keyboard)
+          Phase 1 (Visualization &amp; Dashboard) + Phase 2 (IK, Joystick &amp; Keyboard) + Phase 4 (PIN Autopilot)
         </p>
       </header>
       <div className="flex flex-1 overflow-hidden">
@@ -22,6 +23,7 @@ export default function Home() {
           <div className="flex justify-center gap-4 border-t border-neutral-800 bg-neutral-950">
             <JoystickControl />
             <KeyboardControl />
+            <PinAutopilot />
           </div>
         </div>
         <aside className="w-80 flex-shrink-0 border-l border-neutral-800">
