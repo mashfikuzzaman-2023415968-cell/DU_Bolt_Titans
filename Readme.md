@@ -30,10 +30,14 @@ IK solver, no exceptions.
 ## 2. Solution approach & architecture
 
 ```
- Dashboard  Joystick  Keyboard  Voice  PIN Autopilot   (Agentic layer — optional, not built)
-     \          \         \       \          \                    /
-      \          \         \       \          \                  /
-       +----------+---------+-------+----------+------------------+
+ Dashboard  Joystick  Keyboard  Voice  PIN Autopilot   Agentic layer (bonus, Phase 3B)
+     \          \         \       \          \                    |
+      \          \         \       \          \        free-form text/speech -> Gemini
+       \          \         \       \          \       (server/index.js) -> same
+        \          \         \       \          \      MotionCommand vocabulary, re-validated
+         \          \         \       \          \     client-side (src/lib/agentCommands.ts)
+          \          \         \       \          \               /
+           +----------+---------+-------+----------+--------------+
                               |
                     MotionCommand (move_to / move_delta /
                     rotate_joint / touch_key / home)
@@ -51,6 +55,12 @@ IK solver, no exceptions.
                     Dashboard + 3D viewport (React/zustand-driven,
                     reads the same store the pipeline writes to)
 ```
+
+The agentic layer (bonus) is deliberately drawn merging in *before* the
+safety gate, not after — an LLM-produced command is just another
+`MotionCommand` by the time it reaches `executeCommand`, and gets zero
+special treatment. It can't skip the workspace-bounds check, can't skip the
+IK-convergence check, and can't touch a joint directly. See §7.
 
 Every command — regardless of source — is reduced to a `MotionCommand`
 (`src/lib/types.ts`) and passed to `useArmStore.executeCommand`
@@ -121,15 +131,31 @@ Every command — regardless of source — is reduced to a `MotionCommand`
   with a text-input fallback that runs through the identical parser —
   included specifically so the live demo doesn't depend on mic permissions
   or network speech recognition behaving on unfamiliar venue hardware/Wi-Fi.
-- No backend. Everything — IK, state, dashboard — runs client-side, which
-  keeps setup to `npm install && npm run dev` and removes an entire class
-  of on-site demo risk (no server to keep alive, no extra port, no CORS).
+- **No backend for the core pipeline.** Phases 1–5 run entirely
+  client-side — IK, state, dashboard — which keeps setup to
+  `npm install && npm run dev` and removes an entire class of on-site demo
+  risk (no server to keep alive, no extra port, no CORS). The one exception
+  is the optional Phase 3B agentic layer (below), which genuinely needs a
+  server so an LLM API key never reaches the browser.
+- **Google Gemini API (`@google/genai`) + a thin Express proxy**
+  (`server/index.js`) for the optional Phase 3B agentic extension only —
+  see §7.
 
 ## 4. Setup & running
+
+Core pipeline only (Phases 1–5, no API key needed):
 
 ```bash
 npm install
 npm run dev      # starts Vite; open the printed http://localhost:5173 URL
+```
+
+With the optional agentic extension (Phase 3B) also running:
+
+```bash
+npm install
+cp .env.example .env   # then add your GEMINI_API_KEY
+npm run dev:full       # starts both the Vite frontend and the agent proxy
 ```
 
 Production build (also runs the TypeScript project build first):
@@ -163,16 +189,84 @@ browsers; other browsers fall back to the text-input voice control.
 
 ## 6. API endpoints
 
-None — no backend. If the optional agentic extension is added later, its
-LLM calls would go through a thin server-side proxy (to keep API keys off
-the client), documented separately at that point.
+The required core (Phases 1–5) has none — it's entirely client-side.
 
-## 7. AI integration
+The optional Phase 3B agentic layer adds one:
 
-Not part of the required core (Phases 1–5), which is entirely deterministic
-— fixed-keyword voice parsing (`src/lib/voiceCommands.ts`), no ML models.
-See `docs/` for the optional Phase 3B agentic extension write-up if
-attempted.
+**`POST /api/agent`** (`server/index.js`, proxied by Vite dev server at
+`/api/agent` → `http://localhost:8787`)
+
+Request body:
+```json
+{
+  "instruction": "nudge the tip a couple centimeters toward the panel and tap the 5 key twice",
+  "state": { "tipPosition": { "x": 0.4, "y": 0, "z": 0.35 } },
+  "keyPanel": { "keys": { "1": { "x": 0.5, "y": 0.05, "z": 0.05 }, "...": "..." } },
+  "history": [{ "role": "user", "text": "..." }, { "role": "agent", "text": "..." }]
+}
+```
+
+Response body:
+```json
+{
+  "understood": "Move slightly toward the panel, then touch key 5 twice.",
+  "clarification": null,
+  "commands": [
+    { "type": "move_delta", "deltaCm": { "x": 2, "y": 0, "z": 0 } },
+    { "type": "touch_key", "key": "5" },
+    { "type": "touch_key", "key": "5" }
+  ]
+}
+```
+
+`clarification` is non-null (and `commands` empty) when the model judges
+the instruction ambiguous or underspecified — the operator sees the
+question and can respond in the next turn instead of the arm guessing.
+
+## 7. AI integration (Phase 3B, optional bonus)
+
+- **Model:** Google Gemini (`gemini-2.0-flash` via `@google/genai`),
+  called with `responseMimeType: 'application/json'` and an explicit
+  `responseSchema` (see `RESPONSE_SCHEMA` in `server/index.js`) so the
+  model's output is structured JSON, not free text to be parsed.
+- **Command vocabulary is deliberately restricted.** The schema exposes
+  only `move_delta` (relative, in cm), `rotate_joint` (relative, in
+  degrees), `touch_key` (by label), and `home` — there is no "move to
+  absolute xyz" available to the model. Every agent-issued motion is a
+  small relative nudge, a rotation, a named key touch, or home, which
+  bounds how much a single hallucinated command can do before it even
+  reaches the deterministic gate.
+- **Two independent validation layers, not one.** (1) The Gemini call
+  itself is schema-constrained. (2) The raw JSON response is re-validated
+  from scratch on the client (`src/lib/agentCommands.ts`) — every field is
+  range- and type-checked, with its own sanity caps (±30cm per nudge,
+  ±180° per rotation) independent of the workspace-bounds check that comes
+  next. A response is never trusted just because it matched the schema.
+  (3) Only after both of those does a command reach
+  `armStore.executeCommand` — the same workspace-bounds-then-IK gate every
+  other input source goes through, with no special case for `source:
+  'agent'` except that out-of-range `rotate_joint` requests are rejected
+  outright there rather than silently clamped (see `armStore.ts`) — a
+  human jogging into a joint limit expects a soft stop; an agent
+  hallucinating an out-of-range angle should be told no, not "corrected."
+- **Clarification over guessing.** The system prompt (`buildSystemInstruction`
+  in `server/index.js`) explicitly instructs the model to ask a clarifying
+  question rather than guess when an instruction is ambiguous or
+  underspecified, and the UI surfaces that question directly rather than
+  attempting to execute anything.
+- **Feedback to the operator** is both textual (shown in the conversation
+  log) and spoken (browser-native `speechSynthesis`, no extra API) —
+  confirming what was understood, then reporting success or the specific
+  rejection reason from the safety gate if a step failed.
+- **Performance metrics:** not benchmarked. No formal accuracy/latency
+  measurement was in scope given the time available.
+- **Testing status:** the full request path (client → Vite proxy → Express
+  → Gemini) and every failure mode (missing key, bad model name, quota
+  exhaustion, malformed JSON, network error) were exercised end-to-end and
+  all surface cleanly in the UI instead of crashing anything. A fully
+  successful round trip (a real instruction correctly decomposed into
+  commands and executed) is pending a Gemini API key with active quota —
+  update this line once that's confirmed.
 
 ## 8. Electrical schematic (Phase 5)
 
@@ -223,7 +317,8 @@ _To be filled in per member before final submission._
 - Digit labels rendered directly on the 3D key panel geometry (currently
   done via camera-facing sprites, which is the bonus-tier treatment called
   out as optional in the problem statement).
-- Phase 3B agentic extension: LLM-based free-form instruction parsing on
-  top of the existing deterministic voice pipeline, gated by the same
-  `checkWorkspaceBounds` + IK-convergence safety check every other input
-  source already goes through.
+- Multi-turn agentic context beyond the current 8-turn sliding window, and
+  proper conversational memory of prior clarifications within a session.
+- A `gemini-robotics-er` (embodied-reasoning) model was available on the
+  API key used here — worth evaluating against the general-purpose model
+  actually used (`gemini-2.0-flash`) if this extension is taken further.

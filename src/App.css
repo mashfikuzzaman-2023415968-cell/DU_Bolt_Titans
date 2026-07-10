@@ -408,6 +408,55 @@
   color: #f87171;
 }
 
+.agent-help {
+  font-size: 0.75rem;
+  color: #8b93a7;
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+
+.agent-conversation {
+  margin-top: 12px;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-turn {
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  display: flex;
+  gap: 6px;
+  border: 1px solid #262b36;
+}
+
+.agent-turn-role {
+  text-transform: uppercase;
+  font-size: 0.65rem;
+  color: #6b7383;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.agent-turn-user {
+  background: #161b24;
+}
+
+.agent-turn-agent {
+  background: #17202e;
+  border-color: #2a3a52;
+}
+
+.agent-turn-system {
+  background: #1a1620;
+  border-color: #3a2a52;
+  color: #b9a3e0;
+  font-size: 0.75rem;
+}
+
 .log-panel {
   flex: 1;
   min-height: 160px;

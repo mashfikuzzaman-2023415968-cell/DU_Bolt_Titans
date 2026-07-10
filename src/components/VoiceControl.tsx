@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useArmStore } from '../store/armStore';
 import { parseVoiceCommand } from '../lib/voiceCommands';
+import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 
 /**
  * Speech capture is Web Speech API (browser-native, no server round trip,
@@ -15,40 +16,12 @@ import { parseVoiceCommand } from '../lib/voiceCommands';
 export default function VoiceControl() {
   const executeCommand = useArmStore((s) => s.executeCommand);
   const pushLog = useArmStore((s) => s.pushLog);
-  const [supported, setSupported] = useState(false);
-  const [listening, setListening] = useState(false);
   const [lastHeard, setLastHeard] = useState('');
   const [textInput, setTextInput] = useState('');
-  const recognitionRef = useRef<SpeechRecognition | null>(null);
-
-  useEffect(() => {
-    const Ctor = window.SpeechRecognition ?? window.webkitSpeechRecognition;
-    setSupported(!!Ctor);
-    if (!Ctor) return;
-
-    const recognition = new Ctor();
-    recognition.lang = 'en-US';
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-
-    recognition.onresult = (ev) => {
-      const transcript = ev.results[ev.results.length - 1][0].transcript;
-      setLastHeard(transcript);
-      handleTranscript(transcript);
-    };
-    recognition.onerror = (ev) => {
-      pushLog('voice', 'error', `Speech recognition error: ${ev.error}`);
-      setListening(false);
-    };
-    recognition.onend = () => setListening(false);
-
-    recognitionRef.current = recognition;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const handleTranscript = useCallback(
     (transcript: string) => {
+      setLastHeard(transcript);
       const { command, interpretation } = parseVoiceCommand(transcript);
       pushLog('voice', command ? 'info' : 'error', `Heard "${transcript}" — ${interpretation}`);
       if (command) {
@@ -58,17 +31,9 @@ export default function VoiceControl() {
     [executeCommand, pushLog],
   );
 
-  const toggleListening = () => {
-    const recognition = recognitionRef.current;
-    if (!recognition) return;
-    if (listening) {
-      recognition.stop();
-      setListening(false);
-    } else {
-      recognition.start();
-      setListening(true);
-    }
-  };
+  const { supported, listening, toggleListening } = useSpeechRecognition(handleTranscript, (message) =>
+    pushLog('voice', 'error', `Speech recognition error: ${message}`),
+  );
 
   const submitText = (e: React.FormEvent) => {
     e.preventDefault();

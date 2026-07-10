@@ -5,11 +5,12 @@ import LogPanel from './components/LogPanel';
 import JoystickPad from './components/JoystickPad';
 import VoiceControl from './components/VoiceControl';
 import PinEntryPanel from './components/PinEntryPanel';
+import AgentControl from './components/AgentControl';
 import { useKeyboardJog } from './hooks/useKeyboardJog';
 import { useArmStore } from './store/armStore';
 import './App.css';
 
-type Tab = 'manual' | 'voice' | 'autopilot';
+type Tab = 'manual' | 'voice' | 'autopilot' | 'agent';
 
 function App() {
   const [tab, setTab] = useState<Tab>('manual');
@@ -22,7 +23,8 @@ function App() {
       <header className="app-header">
         <h1>Vantage Arm — Simulation &amp; Control Suite</h1>
         <p className="app-subtitle">
-          One motion pipeline, five triggers: dashboard, joystick, keyboard, voice, autopilot.
+          One motion pipeline, five triggers: dashboard, joystick, keyboard, voice, autopilot
+          — plus an optional agentic layer (bonus).
         </p>
       </header>
 
@@ -47,6 +49,9 @@ function App() {
               </button>
               <button className={tab === 'autopilot' ? 'tab-active' : ''} onClick={() => setTab('autopilot')}>
                 Autopilot
+              </button>
+              <button className={tab === 'agent' ? 'tab-active' : ''} onClick={() => setTab('agent')}>
+                Agent
               </button>
             </div>
 
@@ -78,6 +83,7 @@ function App() {
 
             {tab === 'voice' && <VoiceControl />}
             {tab === 'autopilot' && <PinEntryPanel />}
+            {tab === 'agent' && <AgentControl />}
           </div>
 
           <LogPanel />
