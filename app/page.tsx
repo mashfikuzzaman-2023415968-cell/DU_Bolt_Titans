@@ -1,6 +1,7 @@
 import Scene3D from "@/components/Scene3D";
 import Dashboard from "@/components/Dashboard";
 import JoystickControl from "@/components/JoystickControl";
+import VoiceControl from "@/components/VoiceControl";
 import KeyboardControl from "@/components/KeyboardControl";
 
 export default function Home() {
@@ -22,6 +23,7 @@ export default function Home() {
           <div className="flex justify-center gap-4 border-t border-neutral-800 bg-neutral-950">
             <JoystickControl />
             <KeyboardControl />
+           <VoiceControl />
           </div>
         </div>
         <aside className="w-80 flex-shrink-0 border-l border-neutral-800">
